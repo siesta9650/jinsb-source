@@ -41,9 +41,15 @@ function simulate(opts={}) {
     evaluateJavaScript_completionHandler_:q=>state.activity.push(q)
   });
   const classes={
+    NSFileManager:{defaultManager:()=>({contentsOfDirectoryAtPath_error_(dir,err){
+      assert.equal(dir,'/test/Documents/live2d');assert.equal(err,null);
+      return opts.names || [];
+    }})},
     NSFileWrapper:{alloc:()=>({initWithURL_options_error_(file,flags,err){
       assert.equal(flags,0);assert.equal(err,null);
+      if(file==='/test/Documents/live2d')return opts.legacy?null:{isDirectory:()=>true,isSymbolicLink:()=>!!opts.dirLink};
       state.readPath=file;
+      if(opts.names && !opts.names.includes(file.split('/').at(-1)))return null;
       if(opts.missing || (opts.legacy && file.includes('/live2d/')))return null;
       return {isRegularFile:()=>!opts.directory,isSymbolicLink:()=>!!opts.symlink};
     }})},
@@ -65,7 +71,7 @@ function simulate(opts={}) {
         closeAndReturnError_(err){assert.equal(err,null);state.closes++;return true}
       };
     }},
-    NSURL:{URLWithString_:s=>s,fileURLWithPath_isDirectory_:(s,dir)=>{assert.equal(dir,false);return s}},
+    NSURL:{URLWithString_:s=>s,fileURLWithPath_isDirectory_:(s,dir)=>{assert.equal(dir,s==='/test/Documents/live2d');return s}},
     SBLockScreenManager:shared(()=>state.locked), SBCoverSheetPresentationManager:shared(()=>state.cover),
     UIApplication:shared(()=>state.app?{}:null),UIColor:{clearColor:()=>0},
     WKWebViewConfiguration:{alloc:()=>({init:()=>({setWebsiteDataStore_(){}})})},
@@ -95,7 +101,7 @@ function simulate(opts={}) {
     assert(!state.feed);
     const calls=state.activity.slice(start);
     assert.equal(calls.pop(),'window.petZipDone && window.petZipDone()');
-    const parts=calls.map(q=>q.match(/^window\.petZipChunk && window\.petZipChunk\("([A-Za-z0-9+/=]+)"\)$/)[1]);
+    const parts=calls.map(q=>q.match(/^window\.petZipChunk && window\.petZipChunk\("([A-Za-z0-9+/=]+)",\d+\)$/)[1]);
     assert(parts.every(x=>x.length<=262144));
     assert(Buffer.from(parts.join(''),'base64').equals(payload));
   };
@@ -121,6 +127,26 @@ function test(){
     saved.prefs.file='next.zip';saved.apply();saved.finish();assert.equal(saved.reads,2);
   }
   console.log('PASS: inline script syntax, multiline text, saved ZIP, automatic load and legacy path');
+  const menu=simulate({names:['anon1.zip','soyo.zip','自訂.zip','skip.txt','../bad.zip','.hidden.zip','bad/path.zip']});
+  menu.prefs.file='舊版.zip';
+  menu.prefs.sourceMode='千早愛音';menu.apply();
+  assert.equal(menu.readPath,'/test/Documents/live2d/anon1.zip');
+  menu.prefs.sourceMode='長崎爽世';menu.apply(); // cancels the previous transfer
+  assert.equal(menu.readPath,'/test/Documents/live2d/soyo.zip');menu.finish();
+  menu.prefs.sourceMode='從資料夾選擇';menu.apply();
+  const payload=JSON.parse(menu.loads.at(-1).match(/const \{names,token\}=(.*);/)[1]);
+  assert.deepEqual(payload.names,['anon1.zip','soyo.zip','自訂.zip']);
+  assert.equal(menu.reads,2);
+  menu.title='Pet:pick:'+payload.token+':2';menu.tick();menu.finish();
+  assert.equal(menu.readPath,'/test/Documents/live2d/自訂.zip');
+  menu.prefs.rescan=true;menu.apply();menu.tick();
+  assert(!menu.feed && menu.loads.at(-1).includes('<title>Pet:picker</title>'));
+  menu.prefs.sourceMode='小貓預覽';menu.apply();assert(menu.loads.at(-1).includes('"zipBytes":0'));
+  menu.prefs.sourceMode='沿用檔名';menu.apply();assert.equal(menu.readPath,'/test/Documents/舊版.zip');
+  const link=simulate({dirLink:true,names:['secret.zip']});
+  link.prefs.sourceMode='從資料夾選擇';link.apply();
+  assert(link.loads.at(-1).includes('"names":[]') && !link.readPath);
+  console.log('PASS: presets, private ZIP menu, rescan, stale selection, legacy names and cancellation');
   assert(p.attached&&!p.hidden&&p.events&&!p.opaque&&p.a11yHidden);
   assert.equal(p.bg,0);assert.equal(p.under,0);
   assert(!p.loads[0].includes('__LIBRARIES__'));
@@ -146,7 +172,7 @@ function test(){
   p.prefs.file='測試.zip';p.edit();assert(!p.readPath);p.tick();
   p.finish();
   assert.equal(p.readPath,'/test/Documents/live2d/測試.zip');
-  assert(p.loads.at(-1).includes('"zipBytes":4')&&!p.loads.at(-1).includes('測試.zip'));
+  assert(p.loads.at(-1).includes('"pendingZip":true')&&!p.loads.at(-1).includes('測試.zip'));
   assert(p.loads.at(-1).includes('位置預覽小貓'));
   assert.equal(p.logs.at(-1),'Live2D Pet: zip-sent');
   p.title='Pet:cubism-2';
@@ -154,14 +180,8 @@ function test(){
   assert.equal(p.logs.at(-1),'Live2D Pet: Pet:cubism-2');
   const resting=p.rect;
   p.title='Pet:dialogue';p.tick();
-  const stage=JSON.parse(p.activity.find(m=>m.startsWith('window.petLayout && window.petLayout([')).split('petLayout(')[1].slice(0,-1));
-  assert.equal(p.rect[0]+stage[0],resting[0]);
-  assert(stage[1]<=resting[2] && stage[1]>0); // landscape may need a smaller stage
-  assert.equal(stage[2]+104,p.rect[3]);
-  assert(p.rect[2]>=254 && p.rect[0]>=0 && p.rect[0]+p.rect[2]<=844);
-  assert(p.rect[1]>=45 && p.rect[1]+p.rect[3]<=357);
+  assert.deepEqual(p.rect,resting);
   p.title='Pet:cubism-2';p.tick();assert.deepEqual(p.rect,resting);
-  assert(p.activity.some(m=>m.endsWith('petLayout(null)')));
   assert(!p.logs.some(msg=>msg.includes('測試.zip')));
   assert.equal(p.readsJs,1);assert.equal(p.reads,1);
   p.prefs.volume=30;p.apply();assert.equal(p.reads,1);
@@ -173,7 +193,7 @@ function test(){
     assert(!bad.readPath);bad.tick();assert(bad.attached && bad.loads.at(-1).includes('"zipBytes":0'));
     for(let j=0;j<20;j++)bad.tick();
     assert.equal(bad.reads,['unreadable','empty','readError'].includes(kind)?1:0);
-    assert.equal(bad.closes,bad.opens);assert.equal(bad.loads.length,1);
+    assert.equal(bad.closes,bad.opens);assert.equal(bad.loads.length,2);
   }
   for(const bytes of [9201274,16777216]){
     const data=Buffer.alloc(bytes,42);data[0]=80;data[1]=75;

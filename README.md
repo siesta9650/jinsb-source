@@ -6,18 +6,32 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.2.9 實驗版
+## Live2D 透明桌寵 · 0.2.10 實驗版
 
-0.2.9 會在角色下方展開對話框，逐字顯示台詞。語音播完、文字顯示完畢後，對話框會再停留 1.4 秒才淡出。再次點按可中斷上一句，直接切換到下一句。音檔無法播放時仍會顯示文字，並依句子長度延長閱讀時間。
+0.2.10 可直接用選單切換模型。逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.9 · ready`，再回到主畫面。已經放好的 ZIP 可繼續使用。
+更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.10 · ready`，再回到主畫面。預設「沿用檔名」會保留原本的設定。
 
 1. 安裝並啟用「Live2D 透明桌寵」。未選擇模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
-3. 在「模型檔案」選擇 ZIP 或填入包含 `.zip` 的完整檔名。先選「模型 1」，回到主畫面等待自動載入。之後可在「ZIP 內模型」切換造型。點按桌寵可觸發語音，音量在桌寵設定內調整。
+3. 在「模型來源」選角色，將「ZIP 內造型」設為「模型 1」，回主畫面等待載入。載入期間會顯示階段。傳送 ZIP 的百分比按已接收的資料量計算，解壓資源的百分比按檔案數計算。
 4. ZIP 上限為 16 MiB，須包含 `index.json`、`*.model.json` 或 `*.model3.json`，並保留模型本體、貼圖及動作檔的相對路徑。多套模型依 JSON 路徑排序。
 
-本機 ZIP 在裝置上解析。播放器需 WebKit、WebGL 和網路，會下載顯示函式庫，點按語音時會向外部站台請求音檔。支援 Cubism 2 和部分 `.moc3` 模型。請只使用可信來源的檔案。
+### 選擇模型
+
+| 模型來源 | 使用方式 |
+| --- | --- |
+| 千早愛音 | 依序尋找 `anon.zip`、`anon1.zip`、`Anon-Live2D-originals.zip`。 |
+| 長崎爽世 | 依序尋找 `soyo.zip`、`Soyo-Live2D-originals.zip`。 |
+| 從資料夾選擇 | 回主畫面後，直接點選 `jinsb/live2d` 中的 ZIP。選擇在本次執行期間有效，切換「重新選檔／重載」可再次開啟清單。 |
+| 沿用檔名 | 使用「自訂檔名」欄，保留舊版設定。 |
+| 小貓預覽 | 暫時切回小貓，保留已填的檔名。 |
+
+[jinsb 2.3.0 的選單](https://github.com/34306/jinsb/blob/2.3.0/jinsb/Sources.m#L208-L228)使用套件預先列出的選項。其他檔名的清單由桌寵在手機本機顯示。模型和檔案清單不會上傳。
+
+爽世的 28 句繁中短句取材自 [haneoka 的長崎爽世語音資料](https://haneoka.org/intl/ja/characters/4/voices/)，經過改寫並搭配模型內的動作與表情。爽世採用無聲字幕，不播放愛音的音檔。愛音保留原有台詞和音量設定。
+
+播放器需 WebKit、WebGL 和網路，會下載顯示函式庫，點按有語音的台詞時會向外部站台請求音檔。支援 Cubism 2 和部分 `.moc3` 模型。請只使用可信來源的檔案。
 
 ### 查看載入紀錄
 
@@ -31,7 +45,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 <details>
 <summary>播放器原始碼與相依套件</summary>
 
-台詞由 `pet/lines.json` 提供，保留 JSON 字串中的換行跳脫。執行 `node pet/build.cjs` 同時檢查網頁內外兩層腳本並更新來源，再執行 `node pet/test.cjs` 核對發布內容並模擬載入流程。
+台詞由 `pet/lines.json` 和 `pet/soyo.json` 提供。執行 `node pet/build.cjs` 檢查腳本、選單並更新來源，再執行 `node pet/test.cjs` 核對發布內容並模擬載入流程。
 
 在已安裝 Playwright 和 Chromium 的環境，執行 `node pet/dialogue.test.cjs` 測試逐字顯示、長句排版及音訊事件。也可用環境變數 `CHROME_PATH` 指定 Chrome。測試使用模擬音訊，不下載語音或模型。
 

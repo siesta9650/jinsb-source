@@ -1,13 +1,15 @@
 // Inlined into view.html. Only the current line may change the text or audio.
 const bubble=document.getElementById('bubble');
+const layer=document.getElementById('dialogueLayer');
 const textBox=document.getElementById('bubbleText');
 const segmenter=typeof Intl.Segmenter==='function'
   ? new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}) : null;
-let current=null, stageRect=null, lastLine=-1;
+let current=null, lastLine=-1;
 
 function nextLine(){
+  const bagKey=petLines===soyoLines ? 'petBag.soyo' : 'petBag';
   if(!window.petBag){
-    try { window.petBag=JSON.parse(localStorage.getItem('petBag')||'null'); } catch(_) {}
+    try { window.petBag=JSON.parse(localStorage.getItem(bagKey)||'null'); } catch(_) {}
   }
   const bag=window.petBag;
   if(!Array.isArray(bag) || !bag.length || !bag.every(i=>Number.isInteger(i) && petLines[i])){
@@ -21,35 +23,30 @@ function nextLine(){
     window.petBag=order;
   }
   lastLine=window.petBag.pop();
-  try { localStorage.setItem('petBag',JSON.stringify(window.petBag)); } catch(_) {}
+  try { localStorage.setItem(bagKey,JSON.stringify(window.petBag)); } catch(_) {}
   return petLines[lastLine];
 }
 
-function dialogueStage(){
-  if(!current && !stageRect) return [0,innerWidth,innerHeight];
-  if(stageRect && innerHeight-stageRect[2]>=48 && innerWidth>=stageRect[0]+stageRect[1]-1)
-    return stageRect;
-  // Small viewport fallback while waiting for the host to resize the view.
-  return [0,innerWidth,Math.max(1,innerHeight-Math.min(104,Math.floor(innerHeight*.48)))];
-}
+// Only the overlay changes. Never resize the WebGL canvas for speech.
 function fitDialogue(){
-  const [left,w,h]=dialogueStage();
-  bubble.style.top=(h+7)+'px';
-  bubble.style.setProperty('--anchor',Math.max(12,Math.min(innerWidth-20,left+w/2-4))+'px');
-  textBox.style.maxHeight=Math.max(14,innerHeight-h-35)+'px';
-  for(const size of [14,13,12]){
+  // Measure on the default 140 × 187 stage. A single scale includes text,
+  // padding, borders and ornaments, even at the smallest size setting.
+  const h=layer.clientHeight, w=layer.clientWidth;
+  layer.style.transform='scale('+Math.min(innerWidth/w,innerHeight/h)+')';
+  const topLimit=Math.ceil(h*.52);
+  const maxHeight=h-topLimit-5;
+  for(let size=13;size>=10;size--){
+    const compact=size<13;
+    const pad=compact ? 5 : 8;
+    bubble.style.padding=pad+'px '+(pad+1)+'px';
     textBox.style.fontSize=size+'px';
-    if(textBox.scrollHeight<=textBox.clientHeight) break;
+    textBox.style.lineHeight=Math.ceil(size*(compact?1.24:1.38))+'px';
+    textBox.style.maxHeight=Math.max(13,maxHeight-2*pad-2)+'px';
+    if(textBox.scrollHeight<=textBox.clientHeight && textBox.scrollWidth<=textBox.clientWidth) break;
   }
+  const height=bubble.offsetHeight;
+  bubble.style.top=Math.max(topLimit,Math.min(h-height-5,Math.round(h*.80-height/2)))+'px';
 }
-window.petLayout=function(rect){
-  stageRect=rect;
-  if(resizeModel) resizeModel();
-  if(current){
-    if(rect) current.show();
-    fitDialogue();
-  }
-};
 window.addEventListener('resize',()=>{if(current) fitDialogue()});
 
 function releaseVoice(line){
@@ -73,9 +70,8 @@ function releaseVoice(line){
 function retire(line){
   if(!line || current!==line) return;
   current=null;
-  for(const timer of [line.layout,line.type,line.hold,line.fade]) clearTimeout(timer);
+  for(const timer of [line.type,line.hold,line.fade]) clearTimeout(timer);
   releaseVoice(line);
-  line.resolve();
 }
 function finishIfReady(line){
   if(current!==line || !line.spoken || !line.typed || line.hold) return;
@@ -88,8 +84,6 @@ function finishIfReady(line){
       if(current!==line) return;
       retire(line);
       bubble.hidden=true;
-      document.title='Pet:'+status;
-      if(resizeModel) resizeModel();
     },190);
   },delay);
 }
@@ -132,7 +126,6 @@ async function speak(line,url){
     const response=await fetch(url,{signal:line.abort.signal});
     if(!response.ok) throw Error('voice unavailable');
     const decoded=await ctx.decodeAudioData(await response.arrayBuffer());
-    await line.ready;
     if(current!==line || line.spoken) return;
     const gain=line.gain=ctx.createGain();
     const src=line.source=ctx.createBufferSource();
@@ -144,7 +137,6 @@ async function speak(line,url){
     src.start();
     clearTimeout(line.loading);
   } catch(_) {
-    await line.ready;
     if(current!==line || line.spoken) return;
     // Some servers permit an audio element but do not grant fetch access.
     try {
@@ -170,30 +162,20 @@ window.petTap=function(){
   }
   const chars=segmenter?Array.from(segmenter.segment(text),x=>x.segment):Array.from(text);
   const line=current={chars,index:0,abort:new AbortController()};
-  line.ready=new Promise(resolve=>{line.resolve=resolve});
-  document.title='Pet:dialogue';
-  line.show=()=>{
-    if(current!==line || line.shown) return;
-    line.shown=true;
-    clearTimeout(line.layout);
-    // Lay out the complete sentence once so line breaks stay fixed while typing.
-    textBox.replaceChildren(...chars.map(ch=>{
-      const span=document.createElement('span');
-      span.textContent=ch;
-      return span;
-    }));
-    textBox.scrollTop=0;
-    bubble.hidden=false;
-    bubble.classList.remove('done');
-    if(resizeModel) resizeModel();
-    fitDialogue();
-    bubble.classList.add('open');
-    reveal(line);
-    line.resolve();
-  };
-  if(stageRect) line.show();
-  else line.layout=setTimeout(line.show,900);
-  speak(line,url);
+  // Lay out the complete sentence once so line breaks stay fixed while typing.
+  textBox.replaceChildren(...chars.map(ch=>{
+    const span=document.createElement('span');
+    span.textContent=ch;
+    return span;
+  }));
+  textBox.scrollTop=0;
+  bubble.hidden=false;
+  bubble.classList.remove('done');
+  fitDialogue();
+  bubble.classList.add('open');
+  reveal(line);
+  if(url) speak(line,url);
+  else voiceEnded(line,true);
 };
 document.addEventListener('pointerdown',()=>window.petTap());
 window.addEventListener('pagehide',()=>retire(current));

@@ -1,15 +1,19 @@
 // Only attach to a Home Screen view. Never add a floating system window.
 (() => {
   const page = __PAGE__;
+  const picker = __PICKER__;
   const libraries = __LIBS__;
   const version = __VERSION__;
   const zipLimit = 16 * 1024 * 1024;
   let enabled = false, timer = null, web = null, host = null, shown = false;
   let contentKey = '', lastFrame = '', reported = '', snoozeUntil = 0, nextCheck = 0;
   let pendingUntil = 0, lastTuning = '', failedKey = '', failure = '';
-  let allowedFile = '', reloadState = false;
-  const selectedFile = () => String(pref('file') || '').trim();
-  const switchOn = key => Number(pref(key)) === 1;
+  let selectionKey = '', picked = '', choices = [], pickerToken = 0, stopFeed = null;
+  const aliases = {
+    '千早愛音':['anon.zip','anon1.zip','Anon-Live2D-originals.zip'],
+    '長崎爽世':['soyo.zip','Soyo-Live2D-originals.zip']
+  };
+  const validName = s => typeof s==='string' && /^[^\/\\:\x00-\x1f]+\.zip$/i.test(s) && !s.startsWith('.');
   const bounded = (key, def, lo, hi) => {
     const raw = pref(key) ?? def; const v = Number(raw) || parseInt(String(raw).replace(/[^0-9]/g,''),10);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
@@ -44,64 +48,89 @@
     }
     return null;
   }
-  function position(parent, speaking) {
+  function position(parent, choosing) {
     const [left, top, w, h] = parent.bounds();
     const edges = safeCall(parent,'safeAreaInsets');
     const [t,l,b,r] = Array.isArray(edges) && edges.length === 4 ? edges : [0,0,0,0];
     const usableW = Math.max(1,w-l-r), usableH = Math.max(1,h-t-b);
-    const footer = speaking ? Math.min(104, Math.floor(usableH * 0.45)) : 0;
-    const width = Math.min(usableW, (usableH-footer)*0.75, Math.min(w,h)*bounded('size',36,15,80)/100);
-    const height = width * 4/3;
-    const x = (usableW-width)*bounded('x',96,0,100)/100;
-    const y = (usableH-height)*bounded('y',84,0,100)/100;
-    // Make room only while speaking. Preserve the pet's original horizontal
-    // position even if the dialogue box has to move in from the screen edge.
-    const fullW = speaking ? Math.min(usableW,Math.max(254,width)) : width;
-    const fullH = height + footer;
-    const start = Math.max(0,Math.min(usableW-fullW,x-(fullW-width)/2));
-    const frame = [left+l+start,top+t+Math.min(y,usableH-fullH),fullW,fullH].map(Math.round);
-    const stage = speaking ? [x-start,width,height].map(Math.round) : null;
-    return {frame,stage};
+    if (choosing) {
+      const width=Math.min(usableW,280), height=Math.min(usableH,320);
+      return {frame:[left+l+(usableW-width)/2,top+t+(usableH-height)/2,width,height].map(Math.round)};
+    }
+    const width = Math.min(usableW,usableH*.75,Math.min(w,h)*bounded('size',36,15,80)/100);
+    const height = width*4/3;
+    const frame = [left+l+(usableW-width)*bounded('x',96,0,100)/100,
+                   top+t+(usableH-height)*bounded('y',84,0,100)/100,width,height].map(Math.round);
+    return {frame};
   }
-  // A saved switch value (including "on" after an upgrade) is not a new request.
-  function trackLoadRequest() {
-    const file = selectedFile();
-    if (file !== allowedFile) { allowedFile = file; if (file) report('zip-request'); }
-  }
-  function target() {
-    const file = selectedFile();
-    if (file && (!/^[^\/\\:\x00-\x1f]+\.zip$/i.test(file) || file.startsWith('.')))
-      throw Error('只接受 jinsb 資料夾內的 ZIP 檔名');
-    if (file && file !== allowedFile)
-      return {url:'',origin:'',file:'',watch:true,waiting:true};
-    const url = file ? '' : String(pref('model') || '').trim();
+  function target(title) {
+    const mode=String(pref('sourceMode') || '沿用檔名');
+    const manual=String(pref('file') || '').trim();
+    const reload=Number(pref('rescan'))===1;
+    const key=JSON.stringify([mode,reload]);
+    if(key!==selectionKey){
+      selectionKey=key; picked=''; choices=[]; pickerToken++;
+    }
+    const browse=mode==='從資料夾選擇';
+    if(browse && !picked){
+      // Accept only an index from the currently displayed list, never a path.
+      const match=typeof title==='string' && /^Pet:pick:(\d+):(\d+)$/.exec(title);
+      if(match && Number(match[1])===pickerToken) picked=choices[Number(match[2])] || '';
+      if(!picked) return {picker:true,token:pickerToken};
+      choices=[];
+    }
+    const preset=Object.prototype.hasOwnProperty.call(aliases,mode) ? mode : '';
+    const file=browse ? picked : preset ? aliases[preset][0] : mode==='小貓預覽' ? '' : manual;
+    if (file && !validName(file)) throw Error('只接受 jinsb 資料夾內的 ZIP 檔名');
+    const url = file || mode==='小貓預覽' ? '' : String(pref('model') || '').trim();
     let origin = '';
     if (url) {
       const m = /^(https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?)\/[^\s<>"'\\#?]+\.json(?:\?[^\s<>"'\\#]*)?$/i.exec(url);
       if (!m) throw Error('請使用 HTTPS 模型 JSON 網址');
       origin = m[1];
     }
-    return {url,origin,file,slot:Math.round(bounded('slot',1,1,32)),watch:true,
+    return {url,origin,file,preset,browse,slot:Math.round(bounded('slot',1,1,32)),watch:true,
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
-            focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),reload:reloadState};
+            focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),reload};
   }
-  // Only the chosen ZIP in jinsb's own Documents directory, never a URL or a subpath.
-  function readZip(name) {
+  function documents(){
     if (typeof __send !== 'function') throw Error('此版本不支援本機 ZIP，請改用 HTTPS 模型網址');
     const folder = __send('~/Documents', 'stringByExpandingTildeInPath', []);
     if (!folder || !String(folder).endsWith('/Documents')) throw Error('找不到 jinsb 資料夾');
+    return folder;
+  }
+  function fileInfo(path,dir=false){
+    const url=cls('NSURL').fileURLWithPath_isDirectory_(path,dir);
+    return cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+  }
+  function loadPicker(){
+    const dir=documents()+'/live2d';
+    const info=fileInfo(dir,true);
+    const names=info && info.isDirectory() && !info.isSymbolicLink()
+      ? cls('NSFileManager').defaultManager().contentsOfDirectoryAtPath_error_(dir,null) : [];
+    choices=Array.isArray(names) ? names.filter(validName).sort() : [];
+    const json=JSON.stringify({names:choices,token:pickerToken}).replace(/</g,'\\u003c');
+    web.loadHTMLString_baseURL_(picker.replace('__LIST__',()=>json),null);
+    report('zip-menu '+choices.length);
+  }
+  function readZip(name,preset,browse) {
+    const folder=documents();
     report('zip-folder');
-    let path = folder + '/live2d/' + name;
-    // Keep the file metadata native. A full attributes dictionary also contains
-    // dates and other non-primitive values that can be unsafe to copy to JS.
-    let url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
-    let info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
-    if (!info || !info.isRegularFile()) {
-      path = folder + '/' + name;
-      url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
-      info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+    const sub=folder+'/live2d';
+    const directory=fileInfo(sub,true);
+    const dirs=directory && directory.isDirectory() && !directory.isSymbolicLink() ? [sub] : [];
+    if(!browse) dirs.push(folder);
+    let path='';
+    outer: for(const dir of dirs) {
+      for(const candidate of preset ? aliases[preset] : [name]){
+        const info=fileInfo(dir+'/'+candidate);
+        if(info && info.isRegularFile() && !info.isSymbolicLink()){
+          path=dir+'/'+candidate;
+          break outer;
+        }
+      }
     }
-    if (!info || !info.isRegularFile() || info.isSymbolicLink())
+    if (!path)
       throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb/live2d 資料夾');
     report('zip-file');
     const handle = cls('NSFileHandle').fileHandleForReadingAtPath_(path);
@@ -128,61 +157,41 @@
       handle.closeAndReturnError_(null);
     }
   }
-  function html(data, bytes = 0) {
-    const {file,...config}=data;
-    config.zipBytes=bytes;
+  function html(data) {
+    const {file,preset,browse,...config}=data;
+    config.zipBytes=0;
+    config.pendingZip=!!file;
     const vars = JSON.stringify(config).replace(/</g,'\\u003c');
     return page.replaceAll('__ORIGIN__', () => data.origin)
       .replace('__LIBRARIES__', () => JSON.stringify(libraries))
       .replace('__OPTIONS__', () => vars);
   }
-  // Only encode the two small HTML fragments here. JavaScriptCore does not
-  // guarantee a browser btoa(), and NSData is returned through the normal proxy.
-  function htmlBytes(text) {
-    const s = encodeURIComponent(text).replace(/%([0-9A-F]{2})/g,
-      (_, hex) => String.fromCharCode(parseInt(hex,16)));
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    let encoded = '';
-    for (let i=0; i<s.length; i+=3) {
-      const v = (s.charCodeAt(i)<<16) | (s.charCodeAt(i+1)<<8) | s.charCodeAt(i+2);
-      encoded += alphabet[v>>18] + alphabet[(v>>12)&63] +
-        (i+1<s.length ? alphabet[(v>>6)&63] : '=') + (i+2<s.length ? alphabet[v&63] : '=');
-    }
-    const bytes = cls('NSData').alloc().initWithBase64EncodedString_options_(encoded,0);
-    if (!bytes || Number(bytes.length()) !== s.length) throw Error('zip-template');
-    return bytes;
+  function cancelFeed(){
+    if(typeof stopFeed==='function') stopFeed();
+    stopFeed=null;
   }
   function load(data) {
+    if(data.picker) return loadPicker();
     if (!data.file) {
       web.loadHTMLString_baseURL_(html(data),null);
       return;
     }
-    // Keep ZIP data native throughout. The script bridge copies NSString values
-    // in both directions, but passes NSData by reference.
+    const base=cls('NSURL').URLWithString_('about:blank');
+    web.loadHTMLString_baseURL_(html(data),base);
     report('zip-open');
-    const zip = readZip(data.file);
+    const zip = readZip(data.file,data.preset,data.browse);
     const count = zip.count;
     report('zip-read ' + count + ' bytes');
-    const parts = html(data,count).split('<!--ZIP_BYTES-->');
-    if (parts.length !== 2) throw Error('zip-template');
-    report('zip-template-ready');
-    // The bridge cannot archive NSData into SpringBoard (nil is sent), so the
-    // ZIP travels as a base64 NSString inside the HTML instead.
     const payload = zip.b64;
     const expected = 4 * Math.ceil(count / 3);
     if (payload.length !== expected) throw Error('zip-encode');
     report('zip-encoded');
-    report('zip-webkit');
-    const base = cls('NSURL').URLWithString_('about:blank');
-    // One 12 MB HTML string kills the bridge process; load the small page
-    // first, then feed the base64 in 256 KiB evaluateJavaScript chunks.
-    web.loadHTMLString_baseURL_(parts[0] + parts[1], base);
-    let offset = 0, wait = 30, stopFeed = null;
+    let offset = 0, wait = 30;
     const feed = () => {
       try {
         if (wait > 0) { wait--; return; }
         if (offset >= payload.length) {
-          if (typeof stopFeed === 'function') stopFeed();
+          cancelFeed();
           web.evaluateJavaScript_completionHandler_('window.petZipDone && window.petZipDone()', null);
           report('zip-sent');
           return;
@@ -190,9 +199,9 @@
         const chunk = payload.slice(offset, offset + 262144);
         offset += chunk.length;
         web.evaluateJavaScript_completionHandler_(
-          'window.petZipChunk && window.petZipChunk("' + chunk + '")', null);
+          'window.petZipChunk && window.petZipChunk("' + chunk + '",'+count+')', null);
       } catch (e) {
-        if (typeof stopFeed === 'function') stopFeed();
+        cancelFeed();
         report('zip-feed ' + (e && e.message || e));
       }
     };
@@ -210,6 +219,7 @@
     if (shown) visibility(false);
   }
   function release() {
+    cancelFeed();
     if (web) {
       try { visibility(false); } catch (_) {}
       try { web.stopLoading(); } catch (_) {}
@@ -254,9 +264,9 @@
         lastFrame = '';
       }
       if (Date.now() < pendingUntil) return;
-      trackLoadRequest();
+      const currentTitle=choices.length || Date.now()>=nextCheck || !shown ? safeCall(web,'title') : null;
       let settings;
-      try { settings = target(); }
+      try { settings = target(currentTitle); }
       catch (e) {
         settings = {url:'',file:'',origin:'',watch:true,problem:e.message};
       }
@@ -264,15 +274,12 @@
       const key = JSON.stringify(source);
       const tuning = JSON.stringify({fps,zoom,focus,volume});
       const changed = contentKey !== key;
-      const title = changed ? null : safeCall(web,'title');
-      const {frame,stage} = position(host,title === 'Pet:dialogue');
-      const layoutKey = JSON.stringify([frame,stage]);
+      const title = changed ? null : currentTitle;
+      const {frame}=position(host,settings.picker);
       if (!web) web = create(frame);
-      if (layoutKey !== lastFrame) {
+      if (frame.join('/')!==lastFrame) {
         web.setFrame_(frame);
-        if (!changed) web.evaluateJavaScript_completionHandler_(
-          'window.petLayout && window.petLayout('+JSON.stringify(stage)+')',null);
-        lastFrame = layoutKey;
+        lastFrame=frame.join('/');
       }
       if (!web.superview()) host.addSubview_(web);
       if (starting === true && settings.file) {
@@ -280,17 +287,17 @@
         return;
       }
       if (changed) {
+        cancelFeed();
         if (failedKey !== key) { failedKey = ''; failure = ''; }
         try {
           if (settings.problem) throw Error(settings.problem);
           if (failedKey === key) throw Error(failure);
-          if (settings.waiting) report('zip-wait');
           load(settings);
         } catch (e) {
           failedKey = key;
           failure = String(e.message || 'zip-load').slice(0,100);
           report('回到預覽小貓 · ' + failure);
-          web.loadHTMLString_baseURL_(html({origin:'',url:'',watch:true}), null);
+          web.loadHTMLString_baseURL_(html({origin:'',url:'',watch:true,loadProblem:true}), null);
         }
         contentKey = key;
         lastTuning = tuning;
@@ -301,7 +308,7 @@
       }
       if (!shown || Date.now() >= nextCheck) {
         visibility(true);
-        if (!failedKey && !stage && typeof title === 'string' && title.startsWith('Pet:')) report(title);
+        if (!failedKey && typeof title === 'string' && title.startsWith('Pet:')) report(title);
         nextCheck = Date.now() + 3000;
       }
     } catch (e) {
@@ -316,8 +323,7 @@
     if (enabled) {
       snoozeUntil = pendingUntil = 0;
       failedKey = failure = '';
-      allowedFile = selectedFile();
-      reloadState = switchOn('reload');
+      selectionKey='';
       report(version + ' · ready');
       update(true);
       timer = every(0.75, () => update());
@@ -330,7 +336,6 @@
   onSwitch(switchPet);
   // The text field's save callback must not synchronously load an archive.
   onPrefs(() => {
-    if (enabled) trackLoadRequest();
     snoozeUntil = 0;
     pendingUntil = Date.now() + 400;
   });

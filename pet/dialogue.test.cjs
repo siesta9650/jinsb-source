@@ -40,15 +40,15 @@ const simulate=require('./test.cjs');
     const tap=()=>page.evaluate(()=>{window.petBag=[longest];window.petTap()});
     const sync=async()=>{
       stub.title=await page.title();
-      const start=stub.activity.length;
+      const start=stub.loads.length;
       stub.tick();
-      await page.setViewportSize(size());
-      for(const cmd of stub.activity.slice(start)) if(cmd.includes('petLayout'))await page.evaluate(cmd);
+      assert.equal(stub.loads.length,start);
+      assert.deepEqual(stub.rect,resting);
     };
     await page.evaluate(()=>{window.petBag=[longest]});
     await page.mouse.click(60,70);await sync();
     assert.equal(await count(),1);
-    assert.equal(await page.title(),'Pet:dialogue');
+    assert.equal(await page.title(),'Pet:guide');
     await tick(400);
     assert(await count()>1 && await count()<30);
     await tick(20000);
@@ -79,7 +79,7 @@ const simulate=require('./test.cjs');
       const failed=[];
       petLines.forEach((_,i)=>{
         window.petBag=[i];window.petTap();
-        if(bubble.getBoundingClientRect().top<stageRect[2] ||
+        if(bubble.getBoundingClientRect().top<innerHeight*.51 ||
            bubble.getBoundingClientRect().bottom>innerHeight ||
            textBox.scrollHeight>textBox.clientHeight || textBox.scrollWidth>textBox.clientWidth)
           failed.push(i);
@@ -87,6 +87,28 @@ const simulate=require('./test.cjs');
       return failed;
     });
     assert.deepEqual(overflow,[]);
+    await page.evaluate(()=>{petLines=soyoLines;window.petBag=[0];window.petTap()});
+    await tick(240);
+    let baseline;
+    for(const percent of [15,36,80]){
+      stub.prefs.size=percent;stub.apply();
+      await page.setViewportSize(size());
+      await page.waitForFunction(()=>Math.abs(layer.getBoundingClientRect().width-innerWidth)<2,
+        null,{timeout:3000,polling:25});
+      await tick(120);
+      const shape=await page.evaluate(()=>{
+        const r=bubble.getBoundingClientRect();
+        return [r.width/innerWidth,r.height/innerHeight,r.top/innerHeight,
+          textBox.getBoundingClientRect().height/innerHeight];
+      });
+      baseline ||= shape;
+      assert(shape.every((v,i)=>Math.abs(v-baseline[i])<0.018));
+      assert(shape[2]>.51 && shape[2]+shape[1]<1);
+    }
+    await page.evaluate(()=>{petLines=anonLines;window.petBag=[]});
+    stub.prefs.size=36;stub.apply();
+    await page.setViewportSize(size());await tick(120);
+    console.log('PASS: proportional bubble, type and position at widths 15%, 36% and 80%');
 
     await page.evaluate(()=>{window.fetch=async()=>{throw Error()}});
     await tap();await tick(18000);assert(await visible());
@@ -103,6 +125,33 @@ const simulate=require('./test.cjs');
     await tick(1850);assert(await visible());
     assert(await count()<await page.locator('#bubbleText span').count());
     await tick(4300);assert(!await visible());
+    await page.clock.resume();
+    // No profile names come from page code. Only an index can return to the host.
+    const odd='Z <img onerror=alert(1)>.zip';
+    const menu=simulate({names:['1.zip','2.zip','3.zip','4.zip','5.zip','6.zip',odd]});
+    menu.prefs.sourceMode='從資料夾選擇';menu.apply();
+    await page.goto('about:blank');
+    await page.setViewportSize({width:menu.rect[2],height:menu.rect[3]});
+    await page.setContent(menu.loads.at(-1));
+    await page.locator('#next').click();
+    assert.equal(await page.locator('img').count(),0);
+    await page.getByRole('button',{name:odd}).click();
+    menu.title=await page.title();
+    assert.match(menu.title,/^Pet:pick:\d+:6$/);
+    menu.tick();menu.finish();
+    assert.equal(menu.readPath,'/test/Documents/live2d/'+odd);
+    assert(!menu.loads.at(-1).includes(odd));
+    console.log('PASS: local file list, pagination, text escaping, selection and ZIP handoff');
+    await page.goto('about:blank');
+    await page.setContent(menu.loads.at(-1));
+    assert(await page.locator('#loadPanel').isVisible());
+    await page.evaluate(()=>window.petZipChunk('AAAA',6));
+    assert.equal(await page.locator('#loadCount').textContent(),'50%');
+    await page.evaluate(()=>window.petZipChunk('AAAA',6));
+    assert.equal(await page.locator('#loadCount').textContent(),'100%');
+    await page.evaluate(()=>window.petZipDone());
+    assert.equal(await page.title(),'Pet:error-zip-header');
+    assert(await page.locator('#loadPanel').isVisible());
     assert.deepEqual(errors,[]);
     console.log('PASS: character reveal, layout, long playback, rapid taps, delayed fetch, fallback and failed audio');
   } finally {await browser.close()}
