@@ -122,6 +122,7 @@ const simulate=require('./test.cjs');
           textBox.getBoundingClientRect().height/innerHeight];
       });
       baseline ||= shape;
+      assert(Math.abs(shape[0] - .75 * 136 / 140) < .015);
       assert(shape.every((v,i)=>Math.abs(v-baseline[i])<0.018));
       assert(shape[2]>.51 && shape[2]+shape[1]<1);
     }
