@@ -6,6 +6,28 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
+## Live2D 透明桌寵 · 0.1.0 實驗版
+
+桌寵跟著主畫面顯示，預設放在右下方。可以直接點按下方的圖示，進入 App 或鎖定時會嘗試暫停。請讓 jinsb 留在背景。桌寵與時鐘、充電動畫可分開啟用。
+
+1. 重新整理來源，安裝並啟用「Live2D 透明桌寵」。先將模型欄位留空，回主畫面確認能看到會眨眼的小貓。這是用來調位置的 SVG 預覽。
+2. 在「本機模型 ZIP」選擇你有權使用的 ZIP。若只有文字欄，將 ZIP 放到「檔案」→「我的 iPhone」→「jinsb」，再輸入包含 `.zip` 的完整檔名。請勿輸入資料夾路徑。檔案最大 16 MiB，不需解壓。
+3. ZIP 須包含 `index.json`、`*.model.json` 或 `*.model3.json`，並保留模型本體、貼圖及動作檔的相對路徑。多套模型依 JSON 路徑排序，序號從 1 開始。替換同名檔後，切換「重新載入」。
+4. 或者清空 ZIP 欄位，填入公開、無需登入的 HTTPS 模型 JSON 直連。JSON 與資源需在同一來源，允許跨來源讀取，且不經重新導向。不要填網頁或 ZIP 網址。
+
+**相容性**　需可用的 WKWebView 與 WebGL。支援 Cubism 2 和部分 `.moc3` 模型，未涵蓋所有新版功能。載入時需連網取得固定校驗碼的顯示函式庫。本機 ZIP 在裝置上解析，播放器不會把模型檔上傳到 repo。請只開啟可信來源的檔案。
+
+**排除問題**　切換「重新載入」後回到主畫面。如果仍是小貓，在 jinsb 的 Log 找 `Live2D Pet`。出現 `zip-index` 請先選序號 1，`zip-missing` 表示缺檔，`library` 請檢查連線，`manifest` 請檢查網址及跨來源權限。若看不到小貓，先查看是否有 WebKit 或主畫面視圖錯誤。已做瀏覽器與模擬測試，尚未在 iPhone 實測。
+
+<details>
+<summary>播放器原始碼與相依套件</summary>
+
+執行 `node pet/build.cjs` 更新來源，執行 `node pet/test.cjs` 檢查發布內容及模擬顯示流程。
+
+顯示採用 [PixiJS](https://pixijs.com/)、[pixi-live2d-display](https://guansss.github.io/pixi-live2d-display/) 及對應的 [Live2D Cubism Core](https://www.live2d.com/en/sdk/download/web/)，ZIP 讀取採用 [JSZip](https://stuk.github.io/jszip/)。版本、下載位置與校驗碼列在 [libraries.json](pet/libraries.json)。第三方模型與函式庫不隨套件散布。
+
+</details>
+
 ## MyGO!!!!! 充電動畫 · 1.0
 
 <img src="charge/mygo-charge.gif" width="340" alt="MyGO!!!!! 手寫標誌的原始透明 GIF">

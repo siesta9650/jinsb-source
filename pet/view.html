@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Pet:loading</title>
+<style>
+*{box-sizing:border-box;pointer-events:none}
+body,html{margin:0;overflow:hidden;width:100%;height:100%;background:transparent!important}
+canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
+[hidden]{display:none!important}
+#tail{transform-origin:90px 141px;animation:wag 3s ease-in-out infinite}
+#eyes{transform-origin:64px 88px;animation:blink 4.6s infinite}
+#head{animation:nod 3.8s ease-in-out infinite}
+#star{transform-origin:106px 40px;animation:twinkle 2.2s ease-in-out infinite}
+@keyframes wag{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(12deg)}}
+@keyframes blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.08)}}
+@keyframes nod{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes twinkle{0%,100%{opacity:.52;transform:scale(.65)}50%{opacity:1;transform:scale(1)}}
+.paused *{animation-play-state:paused!important}
+</style>
+</head>
+<body>
+<!-- This original placement guide runs locally. It is deliberately separate from the Live2D viewer. -->
+<svg id="guide" hidden viewBox="0 0 132 176" xmlns="http://www.w3.org/2000/svg" aria-label="位置預覽小貓">
+ <g id="star" fill="#ffe68d" stroke="#69405b" stroke-width="1.6" stroke-linejoin="round"><path d="M106 26 Q107 38 116 40 Q107 41 106 53 Q105 41 96 40 Q105 38 106 26Z"/></g>
+ <g stroke="#24203a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="#fff3e2">
+ <path id="tail" d="M83 148Q122 157 122 123C122 110 106 112 106 124Q105 137 85 132Z"/>
+ <path d="M41 101Q26 117 27 143Q16 158 43 158H79Q105 158 95 144Q97 113 79 100Z"/>
+ <path d="M43 137L43 153Q50 160 57 155L58 145M76 137V154Q69 161 63 155" fill="none" stroke-width="2.8"/>
+ <path d="M34 110Q58 123 87 109L83 122Q57 132 39 120Z" fill="#7885fa" stroke-width="3"/>
+ <circle cx="61" cy="126" r="6.6" fill="#ffca65" stroke-width="2.5"/>
+ <g id="head">
+ <path d="M21 73Q13 28 24 33L49 51Q63 48 76 51L99 34Q109 31 102 72C118 103 95 114 64 114C29 114 5 105 21 73Z"/>
+ <path fill="#ffbea9" d="M25 65L23 43L40 55ZM85 56L99 44L97 65Z" stroke="none"/>
+ <path d="M48 53Q52 70 63 67T80 52Q63 46 48 53" stroke="none" fill="#efa370"/>
+ <g id="eyes" fill="#252038" stroke="none"><ellipse cx="42" cy="87" rx="4.3" ry="6.7"/><ellipse cx="82" cy="87" rx="4.3" ry="6.7"/><g fill="white"><circle cx="43" cy="84" r="1.6"/><circle cx="83" cy="84" r="1.6"/></g></g>
+ <path d="M55 94Q59 99 62 93Q66 99 70 94" stroke-width="2.6"/>
+ <path d="M29 94H35M89 94H95" stroke="#fdab9f" stroke-width="5"/>
+ </g></g>
+</svg>
+<canvas id="stage" hidden></canvas>
+<script nonce="petview">
+'use strict';
+const options=__OPTIONS__;
+const imports=__LIBRARIES__;
+document.currentScript.remove();
+const guide=document.getElementById('guide');
+const canvas=document.getElementById('stage');
+let app, avatar, running=true, heartbeat=Date.now(), status='loading';
+function mark(value){status=value;document.title='Pet:'+value;}
+function visibility(){
+  const paused=!running || document.hidden || (options.watch && Date.now()-heartbeat>9000);
+  document.body.classList.toggle('paused',paused);
+  if(app && avatar) {
+    if(paused) app.stop();
+    else app.start();
+  }
+}
+window.petVisible=function(visible){heartbeat=Date.now(); running=!!visible;visibility()};
+document.addEventListener('visibilitychange',visibility);
+if(options.watch) setInterval(visibility,3000);
+
+function loadLib(key) {
+  const [src,integrity]=imports[key];
+  return new Promise((ok,no)=>{
+    const el=document.createElement('script');
+    el.src=src; el.crossOrigin='anonymous'; el.integrity=integrity;
+    el.onload=ok;el.onerror=()=>no(Error('library-'+key));
+    document.head.appendChild(el);
+  });
+}
+function fail(reason) {
+  if(app) app.stop();
+  avatar=null;
+  canvas.hidden=true;
+  guide.removeAttribute('hidden');
+  mark('error-'+reason);
+}
+// A local archive never supplies script code or a network origin.
+async function openZip(bytes,slot) {
+  await loadLib('zip');
+  const zip=await JSZip.loadAsync(bytes);
+  const entries=Object.values(zip.files).filter(x=>!x.dir && !/(^|\/)__MACOSX\//.test(x.name));
+  let total=0;
+  if(entries.length>1600)throw Error('zip-count');
+  const map=new Map();
+  for(const entry of entries) {
+    const bytes=Number(entry._data.uncompressedSize);
+    total+=bytes;
+    if(!(bytes>=0&&bytes<=33554432&&total<=100663296))throw Error('zip-size');
+    if(entry.unsafeOriginalName!==entry.name||entry.name.startsWith('/')||entry.name.includes('\\'))continue;
+    map.set(entry.name.normalize('NFC'),entry);
+  }
+  const paths=Array.from(map.keys()).filter(n=>/(^|\/)(index|[^/]+\.model3?)\.json$/i.test(n)).sort();
+  const name=paths[slot-1];
+  if(!name)throw Error('zip-index');
+  const manifest=map.get(name);
+  if(manifest._data.uncompressedSize>2000000)throw Error('manifest-size');
+  const spec=JSON.parse(await manifest.async('string'));
+  spec.url='https://local.invalid/'+name.split('/').map(encodeURIComponent).join('/');
+  return {map,spec};
+}
+async function zipSettings(bundle) {
+  const {map,spec}=bundle;
+  const runtime=PIXI.live2d.Live2DFactory.findRuntime(spec);
+  if(!runtime) throw Error('format');
+  const settings=runtime.createModelSettings(spec);
+  const urls=new Map();
+  for(const file of new Set(settings.getDefinedFiles())) {
+    if(typeof file!=='string'||!file)continue;
+    const path=new URL(file,spec.url);
+    if(path.origin!=='https://local.invalid') throw Error('zip-path');
+    const item=map.get(decodeURIComponent(path.pathname.slice(1)).normalize('NFC'));
+    if(!item) {
+      if(file===settings.moc || settings.textures.includes(file)) throw Error('zip-missing');
+      continue;
+    }
+    const type=/\.png$/i.test(file)?'image/png':/\.jpe?g$/i.test(file)?'image/jpeg':'application/octet-stream';
+    urls.set(file,URL.createObjectURL(new Blob([await item.async('uint8array')],{type})));
+  }
+  settings.resolveURL=key=>{
+    if(!urls.has(key))throw Error('zip-missing');
+    return urls.get(key);
+  };
+  return settings;
+}
+async function init(){
+  if(!options.url && !options.zip) {guide.removeAttribute('hidden');mark('guide');return}
+  let phase='manifest';
+  const limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
+  try {
+    let spec,bundle;
+    if(options.zip) {
+      phase='zip';
+      const data=Uint8Array.from(atob(options.zip),c=>c.charCodeAt(0));
+      options.zip=null;
+      bundle=await openZip(data,options.slot);
+      spec=bundle.spec;
+    }
+    else {
+      const res=await fetch(options.url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+      if(!res.ok) throw Error('http-'+res.status);
+      const raw=await res.text();
+      if(raw.length>2e6)throw Error('manifest-size');
+      spec=JSON.parse(raw);spec.url=options.url;
+    }
+    const modern=typeof spec.FileReferences?.Moc==='string';
+    const files=modern?spec.FileReferences:spec;
+    if(!(modern?files.Moc:files.model)||!Array.isArray(modern?files.Textures:files.textures)) throw Error('format');
+    const motions=(modern?files.Motions:files.motions)||{};
+    const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));
+    phase='library';
+    await Promise.all([loadLib('pixi'),loadLib(modern?'c4':'c2')]);
+    await loadLib(modern?'bridge4':'bridge2');
+    if(status!=='loading') return;
+    phase='webgl';
+    const ratio=Math.min(2,window.devicePixelRatio||1);
+    app=new PIXI.Application({view:canvas, width:innerWidth,height:innerHeight, resolution:ratio,
+      backgroundAlpha:0,clearBeforeRender:true,antialias:true,autoStart:false,sharedTicker:false,
+      powerPreference:'low-power',autoDensity:true});
+    app.ticker.maxFPS=options.fps;
+    // Keep only one render loop. Stop both model updates and drawing when offscreen.
+    phase='model';
+    const source=bundle?await zipSettings(bundle):spec;
+    bundle=null;
+    const model=await PIXI.live2d.Live2DModel.from(source,{
+      autoInteract:false,autoUpdate:false, idleMotionGroup:idle,motionPreload:'IDLE'
+    });
+    if(status!=='loading') {model.destroy();return}
+    avatar=model;
+    const nativeW=model.width, nativeH=model.height;
+    if(!(nativeW>0&&nativeH>0))throw Error('empty');
+    function layout(){
+      const w=innerWidth,h=innerHeight;
+      app.renderer.resize(w,h);
+      const scale=Math.min(w/nativeW,h/nativeH)*options.zoom/100;
+      model.scale.set(scale);
+      model.x=(w-nativeW*scale)/2;
+      const free=h-nativeH*scale;
+      model.y=free<0?free*options.focus/100:free;
+    }
+    layout(); window.addEventListener('resize',layout);
+    app.stage.addChild(model);
+    app.ticker.add(()=>model.update(Math.min(100,app.ticker.deltaMS)));
+    app.render();
+    canvas.hidden=false;guide.setAttribute('hidden','');
+    mark(modern?'cubism-web':'cubism-2');visibility();
+  } catch(e) {
+    fail(/^(library-|http-|zip-|format$|manifest-size$|empty$)/.test(e.message)?e.message:phase);
+  } finally {clearTimeout(limit)}
+}
+init();
+</script>
+</body></html>
