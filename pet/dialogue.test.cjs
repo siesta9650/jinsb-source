@@ -10,7 +10,7 @@ const simulate=require('./test.cjs');
     const size=()=>({width:stub.rect[2],height:stub.rect[3]});
     stub.tick();
     const resting=stub.rect;
-    const page=await browser.newPage({viewport:size(),deviceScaleFactor:2});
+    const page=await browser.newPage({viewport:size(),deviceScaleFactor:2,hasTouch:true});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',r=>r.abort());
@@ -20,7 +20,16 @@ const simulate=require('./test.cjs');
     await page.evaluate(()=>{
       avatar={motion(){},expression(){}};
       window.sources=[];
+      window.resumes=[];
+      for(const event of ['pointerdown','pointerup']){
+        document.addEventListener(event,e=>window.lastPointer=e.pointerType+':'+event,true);
+      }
       window.AudioContext=class {
+        state='suspended';
+        async resume(){
+          resumes.push(window.lastPointer);
+          this.state='running';
+        }
         createGain(){return {connect(){},disconnect(){},gain:{}}}
         createBufferSource(){
           return {connect(){},disconnect(){},start(){sources.push(this)},stop(){this.stopped=true}};
@@ -47,7 +56,9 @@ const simulate=require('./test.cjs');
       assert.deepEqual(stub.rect,resting);
     };
     await page.evaluate(()=>{window.petBag=[longest]});
-    await page.mouse.click(60,70);await sync();
+    await page.touchscreen.tap(60,70);await sync();
+    assert.deepEqual(await page.evaluate(()=>resumes),['touch:pointerup']);
+    assert.equal(await page.evaluate(()=>sources.length),1);
     assert.equal(await count(),1);
     assert.equal(await page.title(),'Pet:guide');
     await tick(400);
@@ -60,6 +71,14 @@ const simulate=require('./test.cjs');
     await tick(1000);assert(await visible());
     await tick(750);assert(!await visible());
     await sync();assert.deepEqual(stub.rect,resting);
+
+    await page.evaluate(()=>{petCtx.state='interrupted'});
+    await page.touchscreen.tap(60,70);
+    assert.deepEqual(await page.evaluate(()=>resumes),['touch:pointerup','touch:pointerup']);
+    assert.equal(await page.evaluate(()=>sources.length),2);
+    await page.evaluate(()=>{sources.pop().onended()});
+    await tick(6000);
+    console.log('PASS: one touch starts one voice on release, including after audio interruption');
 
     // The earlier network response and ended event cannot affect a newer line.
     await page.evaluate(()=>{window.fetch=()=>new Promise(r=>{window.sendOld=()=>r(response)})});
@@ -146,6 +165,23 @@ const simulate=require('./test.cjs');
     await tick(1850);assert(await visible());
     assert(await count()<await page.locator('#bubbleText span').count());
     await tick(4300);assert(!await visible());
+    // A pending resume must neither eat a tap nor start stale audio later.
+    await page.evaluate(()=>{
+      window.media=null;
+      window.fetch=async()=>response;
+      petCtx.state='suspended';
+      petCtx.resume=()=>new Promise(resolve=>{
+        window.unblock=()=>{petCtx.state='running';resolve()};
+      });
+      window.beforeResume=sources.length;
+    });
+    await page.touchscreen.tap(60,70);await tick(2000);
+    assert(await page.evaluate(()=>!!media && current.audio===media));
+    await page.evaluate(()=>unblock());await tick(200);
+    assert(await page.evaluate(()=>sources.length===beforeResume));
+    await page.mouse.click(60,70);
+    assert(await page.evaluate(()=>sources.length===beforeResume+1));
+    console.log('PASS: stalled resume falls back on the same line without duplicate playback');
     await page.clock.resume();
     const menu=simulate();
     menu.prefs.sourceMode='長崎爽世';menu.apply();

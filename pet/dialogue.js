@@ -115,18 +115,33 @@ function updateSpeechVolume(){
   if(current?.gain) current.gain.gain.value=v;
   if(current?.audio) current.audio.volume=v;
 }
+async function resumeVoice(ctx){
+  // WebKit may leave resume() pending after an interruption. Give the
+  // same line a chance to use the media element before the load timeout.
+  let timer;
+  try {
+    await Promise.race([
+      ctx.resume(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('audio resume timeout')),1500)})
+    ]);
+    if(ctx.state!=='running') throw Error('audio unavailable');
+  } finally { clearTimeout(timer); }
+}
 async function speak(line,url){
   // Guard only the wait for playback. Once started, even a very long clip
   // must finish naturally before the dialogue can disappear.
   line.loading=setTimeout(()=>voiceEnded(line,true),15000);
   try {
-    const ctx=window.petCtx ||= new (window.AudioContext||window.webkitAudioContext)();
-    if(ctx.state==='suspended') await ctx.resume();
+    if(!window.petCtx || window.petCtx.state==='closed')
+      window.petCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const ctx=window.petCtx;
+    if(ctx.state!=='running') await resumeVoice(ctx);
     if(current!==line || line.spoken) return;
     const response=await fetch(url,{signal:line.abort.signal});
     if(!response.ok) throw Error('voice unavailable');
     const decoded=await ctx.decodeAudioData(await response.arrayBuffer());
     if(current!==line || line.spoken) return;
+    if(ctx.state!=='running') throw Error('audio interrupted');
     const gain=line.gain=ctx.createGain();
     const src=line.source=ctx.createBufferSource();
     src.buffer=decoded;
@@ -177,5 +192,12 @@ window.petTap=function(){
   if(url) speak(line,url);
   else voiceEnded(line,true);
 };
-document.addEventListener('pointerdown',()=>window.petTap());
+// Touch and pen grant user activation on release. A cancelled touch
+// must not consume a line, and a tap must not also fire via click.
+document.addEventListener('pointerup',e=>{
+  if(e.isPrimary && e.pointerType!=='mouse' && e.button===0) window.petTap();
+});
+document.addEventListener('pointerdown',e=>{
+  if(e.isPrimary && e.pointerType==='mouse' && e.button===0) window.petTap();
+});
 window.addEventListener('pagehide',()=>retire(current));
