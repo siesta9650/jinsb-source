@@ -1,7 +1,7 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "author": "ting",
   "section": "Home Screen",
   "description": "主畫面專用，點按說話。把模型 ZIP 放進「我的 iPhone」的 jinsb/live2d 資料夾，在設定選檔案與模型即可自動載入。",

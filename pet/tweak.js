@@ -44,15 +44,24 @@
     }
     return null;
   }
-  function position(parent) {
+  function position(parent, speaking) {
     const [left, top, w, h] = parent.bounds();
     const edges = safeCall(parent,'safeAreaInsets');
     const [t,l,b,r] = Array.isArray(edges) && edges.length === 4 ? edges : [0,0,0,0];
     const usableW = Math.max(1,w-l-r), usableH = Math.max(1,h-t-b);
-    const width = Math.min(usableW, usableH * 0.75, Math.min(w,h)*bounded('size',36,15,80)/100);
+    const footer = speaking ? Math.min(104, Math.floor(usableH * 0.45)) : 0;
+    const width = Math.min(usableW, (usableH-footer)*0.75, Math.min(w,h)*bounded('size',36,15,80)/100);
     const height = width * 4/3;
-    return [left+l+(usableW-width)*bounded('x',96,0,100)/100,
-            top+t+(usableH-height)*bounded('y',84,0,100)/100,width,height].map(Math.round);
+    const x = (usableW-width)*bounded('x',96,0,100)/100;
+    const y = (usableH-height)*bounded('y',84,0,100)/100;
+    // Make room only while speaking. Preserve the pet's original horizontal
+    // position even if the dialogue box has to move in from the screen edge.
+    const fullW = speaking ? Math.min(usableW,Math.max(254,width)) : width;
+    const fullH = height + footer;
+    const start = Math.max(0,Math.min(usableW-fullW,x-(fullW-width)/2));
+    const frame = [left+l+start,top+t+Math.min(y,usableH-fullH),fullW,fullH].map(Math.round);
+    const stage = speaking ? [x-start,width,height].map(Math.round) : null;
+    return {frame,stage};
   }
   // A saved switch value (including "on" after an upgrade) is not a new request.
   function trackLoadRequest() {
@@ -254,18 +263,22 @@
       const {fps,zoom,focus,volume,...source} = settings;
       const key = JSON.stringify(source);
       const tuning = JSON.stringify({fps,zoom,focus,volume});
-      const frame = position(host);
+      const changed = contentKey !== key;
+      const title = changed ? null : safeCall(web,'title');
+      const {frame,stage} = position(host,title === 'Pet:dialogue');
+      const layoutKey = JSON.stringify([frame,stage]);
       if (!web) web = create(frame);
-      if (frame.join('/') !== lastFrame) {
+      if (layoutKey !== lastFrame) {
         web.setFrame_(frame);
-        lastFrame = frame.join('/');
+        if (!changed) web.evaluateJavaScript_completionHandler_(
+          'window.petLayout && window.petLayout('+JSON.stringify(stage)+')',null);
+        lastFrame = layoutKey;
       }
       if (!web.superview()) host.addSubview_(web);
       if (starting === true && settings.file) {
         report(version + ' · ZIP queued');
         return;
       }
-      const changed = contentKey !== key;
       if (changed) {
         if (failedKey !== key) { failedKey = ''; failure = ''; }
         try {
@@ -288,9 +301,7 @@
       }
       if (!shown || Date.now() >= nextCheck) {
         visibility(true);
-        // WebKit can still report the preceding page's title on the load tick.
-        const title = changed ? null : safeCall(web,'title');
-        if (!failedKey && typeof title === 'string' && title.startsWith('Pet:')) report(title);
+        if (!failedKey && !stage && typeof title === 'string' && title.startsWith('Pet:')) report(title);
         nextCheck = Date.now() + 3000;
       }
     } catch (e) {

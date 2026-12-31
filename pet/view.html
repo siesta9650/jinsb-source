@@ -10,6 +10,35 @@
 *{box-sizing:border-box;pointer-events:none}
 body,html{margin:0;overflow:hidden;width:100%;height:100%;background:transparent!important}
 canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
+#stage{inset:0 auto auto 0}
+#bubble{
+  position:absolute;left:4px;right:4px;z-index:5;isolation:isolate;
+  padding:10px 15px 12px 13px;border-radius:12px 4px 12px 4px;
+  border:1px solid #ffbcd7;color:#fffafd;
+  background:linear-gradient(115deg,rgba(56,37,72,.97),rgba(32,28,56,.96));
+  box-shadow:0 2px 4px #160d3038,inset 0 0 0 3px #ffffff09;
+  opacity:0;transform:translateY(3px);transition:opacity .18s,transform .18s;
+}
+#bubble.open{opacity:1;transform:none}
+#bubble::before{
+  content:"";position:absolute;left:var(--anchor,50%);top:-4px;
+  height:7px;width:7px;transform:translateX(-50%) rotate(45deg);
+  background:#ffe6ee;box-shadow:0 0 0 2px #df769e,0 0 8px #ff8fbd;
+}
+#bubble::after{
+  content:"";position:absolute;left:12px;right:12px;top:-1px;height:2px;
+  background:linear-gradient(90deg,transparent,#ff91b8 28%,#fff0ef 50%,#ff91b8 72%,transparent);
+  z-index:-1;
+}
+#bubbleText{
+  font:550 14px/1.38 -apple-system,"PingFang TC",system-ui,sans-serif;
+  letter-spacing:.025em;white-space:pre-line;overflow-wrap:anywhere;overflow:hidden;
+}
+#bubble i{position:absolute;right:9px;bottom:7px;border:4px solid transparent;
+  border-top:5px solid #ffbad3;border-bottom:0;opacity:0;transition:opacity .2s}
+#bubble.done i{opacity:1}
+#bubbleText span{opacity:0;transition:opacity .075s}
+#bubbleText span.lit{opacity:1}
 [hidden]{display:none!important}
 #tail{transform-origin:90px 141px;animation:wag 3s ease-in-out infinite}
 #eyes{transform-origin:64px 88px;animation:blink 4.6s infinite}
@@ -45,7 +74,8 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
    <text x="66" y="170" font-family="system-ui,sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#fff">ZIP OK</text>
  </g>
 </svg>
-<div id="bubble" hidden style="position:absolute;left:6%;right:6%;top:3%;z-index:5;background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(255,240,245,.95));color:#5b3a44;border:1.5px solid rgba(255,136,153,.85);border-radius:16px;padding:9px 12px;font:600 13px/1.45 system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 6px 18px rgba(180,80,110,.28),inset 0 1px 0 #fff;transition:opacity .25s ease,transform .25s ease;opacity:0;transform:translateY(4px) scale(.97)"><span id="bubbleText"></span><span style="position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;background:rgba(255,240,245,.95);border-right:1.5px solid rgba(255,136,153,.85);border-bottom:1.5px solid rgba(255,136,153,.85);transform:rotate(45deg);border-bottom-right-radius:3px"></span></div><canvas id="stage" hidden></canvas>
+<div id="bubble" hidden><div id="bubbleText"></div><i aria-hidden="true"></i></div>
+<canvas id="stage" hidden></canvas>
 <script id="archive" type="application/octet-stream"><!--ZIP_BYTES--></script>
 <script nonce="petview">
 'use strict';
@@ -58,6 +88,7 @@ let app, avatar, running=true, heartbeat=Date.now(), status='loading';
 let resizeModel=null;
 window.petTune=function(params) {
   Object.assign(options, params);
+  updateSpeechVolume();
   if(app) app.ticker.maxFPS=options.fps;
   if(resizeModel) resizeModel();
 };
@@ -72,8 +103,7 @@ function visibility(){
 }
 let tapMotions=[];
 const petLines=__PET_LINES__;
-let petAudio=null,bubbleTimer=0,lastLine=-1;function hideBubble(){const b=document.getElementById('bubble');b.style.opacity='0';b.style.transform='translateY(4px) scale(.97)';setTimeout(function(){b.setAttribute('hidden','')},260)}window.petTap=function(){if(!avatar)return;if(!window.petBag){try{window.petBag=JSON.parse(localStorage.getItem('petBag')||'null')}catch(e){}}if(!window.petBag||!window.petBag.length){window.petBag=petLines.map(function(_,i){return i});for(let i=window.petBag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=window.petBag[i];window.petBag[i]=window.petBag[j];window.petBag[j]=t}if(window.petBag[window.petBag.length-1]===lastLine&&window.petBag.length>1){const t=window.petBag[0];window.petBag[0]=window.petBag[window.petBag.length-1];window.petBag[window.petBag.length-1]=t}}const idx=window.petBag.pop();lastLine=idx;try{localStorage.setItem('petBag',JSON.stringify(window.petBag))}catch(e){}const line=petLines[idx];const mood=line[2]||'smile';const groups=tapMotions.filter(function(k){return k.indexOf(mood)===0});if(groups.length){const g=groups[Math.floor(Math.random()*groups.length)];try{avatar.motion(g,0,3)}catch(e){}try{avatar.expression(g)}catch(e){}}const b=document.getElementById('bubble');document.getElementById('bubbleText').textContent=line[0];b.removeAttribute('hidden');requestAnimationFrame(function(){b.style.opacity='1';b.style.transform='translateY(0) scale(1)'});clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,9000);try{if(petAudio){try{petAudio.stop()}catch(e){try{petAudio.pause()}catch(_){}}petAudio.onended=null}const vol=Math.max(0,Math.min(1,(options.volume==null?60:options.volume)/100));window.petCtx=window.petCtx||new (window.AudioContext||window.webkitAudioContext)();const ctx=window.petCtx;if(ctx.state==='suspended')ctx.resume();fetch(line[1]).then(function(r){return r.arrayBuffer()}).then(function(buf){return ctx.decodeAudioData(buf)}).then(function(decoded){const src=ctx.createBufferSource();src.buffer=decoded;const gain=ctx.createGain();gain.gain.value=vol;src.connect(gain);gain.connect(ctx.destination);petAudio=src;src.onended=function(){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,600)};src.start()}).catch(function(){petAudio=new Audio(line[1]);petAudio.onended=function(){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,600)};petAudio.play()})}catch(e){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,3500)}};
-document.addEventListener('pointerdown',function(){window.petTap()});
+__DIALOGUE__
 window.petVisible=function(visible){heartbeat=Date.now(); running=!!visible;visibility()};
 document.addEventListener('visibilitychange',visibility);
 if(options.watch) setInterval(visibility,3000);
@@ -213,7 +243,8 @@ async function init(){
     const nativeW=model.width, nativeH=model.height;
     if(!(nativeW>0&&nativeH>0))throw Error('empty');
     function layout(){
-      const w=innerWidth,h=innerHeight;
+      const [x,w,h]=dialogueStage();
+      canvas.style.left=x+'px';
       app.renderer.resize(w,h);
       const scale=Math.min(w/nativeW,h/nativeH)*options.zoom/100;
       model.scale.set(scale);

@@ -152,6 +152,16 @@ function test(){
   p.title='Pet:cubism-2';
   for(let i=0;i<4;i++)p.tick();
   assert.equal(p.logs.at(-1),'Live2D Pet: Pet:cubism-2');
+  const resting=p.rect;
+  p.title='Pet:dialogue';p.tick();
+  const stage=JSON.parse(p.activity.find(m=>m.startsWith('window.petLayout && window.petLayout([')).split('petLayout(')[1].slice(0,-1));
+  assert.equal(p.rect[0]+stage[0],resting[0]);
+  assert(stage[1]<=resting[2] && stage[1]>0); // landscape may need a smaller stage
+  assert.equal(stage[2]+104,p.rect[3]);
+  assert(p.rect[2]>=254 && p.rect[0]>=0 && p.rect[0]+p.rect[2]<=844);
+  assert(p.rect[1]>=45 && p.rect[1]+p.rect[3]<=357);
+  p.title='Pet:cubism-2';p.tick();assert.deepEqual(p.rect,resting);
+  assert(p.activity.some(m=>m.endsWith('petLayout(null)')));
   assert(!p.logs.some(msg=>msg.includes('測試.zip')));
   assert.equal(p.readsJs,1);assert.equal(p.reads,1);
   p.prefs.volume=30;p.apply();assert.equal(p.reads,1);

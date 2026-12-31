@@ -20,7 +20,8 @@ function renderPage(template, lines) {
 }
 function compile() {
   const pkg = JSON.parse(read('package.json'));
-  const html = renderPage(read('view.html'), JSON.parse(read('lines.json')));
+  const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'));
+  const html = renderPage(template, JSON.parse(read('lines.json')));
   const libs = JSON.parse(read('libraries.json'));
   pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))
     .replace('__PAGE__', () => JSON.stringify(html))

@@ -6,9 +6,11 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.2.8 實驗版
+## Live2D 透明桌寵 · 0.2.9 實驗版
 
-0.2.8 修正多行台詞造成的網頁語法錯誤。若日誌在 `zip-sent` 後一直顯示 `Pet:loading`，請重新整理來源並更新。完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.8 · ready`，再回到主畫面。已經放好的 ZIP 可繼續使用。
+0.2.9 會在角色下方展開對話框，逐字顯示台詞。語音播完、文字顯示完畢後，對話框會再停留 1.4 秒才淡出。再次點按可中斷上一句，直接切換到下一句。音檔無法播放時仍會顯示文字，並依句子長度延長閱讀時間。
+
+更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.9 · ready`，再回到主畫面。已經放好的 ZIP 可繼續使用。
 
 1. 安裝並啟用「Live2D 透明桌寵」。未選擇模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
@@ -30,6 +32,8 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 <summary>播放器原始碼與相依套件</summary>
 
 台詞由 `pet/lines.json` 提供，保留 JSON 字串中的換行跳脫。執行 `node pet/build.cjs` 同時檢查網頁內外兩層腳本並更新來源，再執行 `node pet/test.cjs` 核對發布內容並模擬載入流程。
+
+在已安裝 Playwright 和 Chromium 的環境，執行 `node pet/dialogue.test.cjs` 測試逐字顯示、長句排版及音訊事件。也可用環境變數 `CHROME_PATH` 指定 Chrome。測試使用模擬音訊，不下載語音或模型。
 
 顯示採用 [PixiJS](https://pixijs.com/)、[pixi-live2d-display](https://guansss.github.io/pixi-live2d-display/) 及對應的 [Live2D Cubism Core](https://www.live2d.com/en/sdk/download/web/)，ZIP 讀取採用 [JSZip](https://stuk.github.io/jszip/)。版本、下載位置與校驗碼列在 [libraries.json](pet/libraries.json)。第三方模型與函式庫不隨套件散布。
 
