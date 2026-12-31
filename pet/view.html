@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__ https://haneoka.org; media-src https://haneoka.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Pet:loading</title>
 <style>
 *{box-sizing:border-box;pointer-events:none}
@@ -45,7 +45,7 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
    <text x="66" y="170" font-family="system-ui,sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#fff">ZIP OK</text>
  </g>
 </svg>
-<canvas id="stage" hidden></canvas>
+<div id="bubble" hidden style="position:absolute;left:6%;right:6%;top:3%;z-index:5;background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(255,240,245,.95));color:#5b3a44;border:1.5px solid rgba(255,136,153,.85);border-radius:16px;padding:9px 12px;font:600 13px/1.45 system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 6px 18px rgba(180,80,110,.28),inset 0 1px 0 #fff;transition:opacity .25s ease,transform .25s ease;opacity:0;transform:translateY(4px) scale(.97)"><span id="bubbleText"></span><span style="position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;background:rgba(255,240,245,.95);border-right:1.5px solid rgba(255,136,153,.85);border-bottom:1.5px solid rgba(255,136,153,.85);transform:rotate(45deg);border-bottom-right-radius:3px"></span></div><canvas id="stage" hidden></canvas>
 <script id="archive" type="application/octet-stream"><!--ZIP_BYTES--></script>
 <script nonce="petview">
 'use strict';
@@ -70,6 +70,10 @@ function visibility(){
     else app.start();
   }
 }
+let tapMotions=[];
+const petLines=__PET_LINES__;
+let petAudio=null,bubbleTimer=0,lastLine=-1;function hideBubble(){const b=document.getElementById('bubble');b.style.opacity='0';b.style.transform='translateY(4px) scale(.97)';setTimeout(function(){b.setAttribute('hidden','')},260)}window.petTap=function(){if(!avatar)return;if(!window.petBag){try{window.petBag=JSON.parse(localStorage.getItem('petBag')||'null')}catch(e){}}if(!window.petBag||!window.petBag.length){window.petBag=petLines.map(function(_,i){return i});for(let i=window.petBag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=window.petBag[i];window.petBag[i]=window.petBag[j];window.petBag[j]=t}if(window.petBag[window.petBag.length-1]===lastLine&&window.petBag.length>1){const t=window.petBag[0];window.petBag[0]=window.petBag[window.petBag.length-1];window.petBag[window.petBag.length-1]=t}}const idx=window.petBag.pop();lastLine=idx;try{localStorage.setItem('petBag',JSON.stringify(window.petBag))}catch(e){}const line=petLines[idx];const mood=line[2]||'smile';const groups=tapMotions.filter(function(k){return k.indexOf(mood)===0});if(groups.length){const g=groups[Math.floor(Math.random()*groups.length)];try{avatar.motion(g,0,3)}catch(e){}try{avatar.expression(g)}catch(e){}}const b=document.getElementById('bubble');document.getElementById('bubbleText').textContent=line[0];b.removeAttribute('hidden');requestAnimationFrame(function(){b.style.opacity='1';b.style.transform='translateY(0) scale(1)'});clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,9000);try{if(petAudio){try{petAudio.stop()}catch(e){try{petAudio.pause()}catch(_){}}petAudio.onended=null}const vol=Math.max(0,Math.min(1,(options.volume==null?60:options.volume)/100));window.petCtx=window.petCtx||new (window.AudioContext||window.webkitAudioContext)();const ctx=window.petCtx;if(ctx.state==='suspended')ctx.resume();fetch(line[1]).then(function(r){return r.arrayBuffer()}).then(function(buf){return ctx.decodeAudioData(buf)}).then(function(decoded){const src=ctx.createBufferSource();src.buffer=decoded;const gain=ctx.createGain();gain.gain.value=vol;src.connect(gain);gain.connect(ctx.destination);petAudio=src;src.onended=function(){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,600)};src.start()}).catch(function(){petAudio=new Audio(line[1]);petAudio.onended=function(){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,600)};petAudio.play()})}catch(e){clearTimeout(bubbleTimer);bubbleTimer=setTimeout(hideBubble,3500)}};
+document.addEventListener('pointerdown',function(){window.petTap()});
 window.petVisible=function(visible){heartbeat=Date.now(); running=!!visible;visibility()};
 document.addEventListener('visibilitychange',visibility);
 if(options.watch) setInterval(visibility,3000);
@@ -186,7 +190,7 @@ async function init(){
     const files=modern?spec.FileReferences:spec;
     if(!(modern?files.Moc:files.model)||!Array.isArray(modern?files.Textures:files.textures)) throw Error('format');
     const motions=(modern?files.Motions:files.motions)||{};
-    const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));
+    const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));tapMotions=Object.keys(motions);
     phase='library';
     await Promise.all([loadLib('pixi'),loadLib(modern?'c4':'c2')]);
     await loadLib(modern?'bridge4':'bridge2');
@@ -228,6 +232,6 @@ async function init(){
     fail(/^(library-|http-|zip-|format$|manifest-size$|empty$)/.test(e.message)?e.message:phase);
   } finally {clearTimeout(limit)}
 }
-init();
+if(options.zipBytes){window.petZipChunk=function(c){document.getElementById('archive').textContent+=c};window.petZipDone=function(){init()}}else init();
 </script>
 </body></html>

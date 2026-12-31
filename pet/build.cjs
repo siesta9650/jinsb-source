@@ -3,9 +3,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 const dir = __dirname;
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
+// The host script embeds an HTML string. Its own syntax check cannot see a
+// syntax error in the separate JavaScript that runs inside WKWebView.
+function renderPage(template, lines) {
+  if (!Array.isArray(lines) || !lines.length ||
+      !lines.every(row=>Array.isArray(row) && row.length===3 && row.every(x=>typeof x==='string')))
+    throw Error('Invalid pet/lines.json');
+  if (template.split('__PET_LINES__').length !== 2) throw Error('Missing or duplicate lines placeholder');
+  const data = JSON.stringify(lines).replace(/</g,'\\u003c')
+    .replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+  const html = template.replace('__PET_LINES__', () => data);
+  const script = html.match(/<script nonce="petview">([\s\S]*?)<\/script>/);
+  if (!script) throw Error('Missing player script');
+  new vm.Script(script[1], {filename:'pet/view.html'});
+  return html;
+}
 function compile() {
   const pkg = JSON.parse(read('package.json'));
-  const html = read('view.html'), libs = JSON.parse(read('libraries.json'));
+  const html = renderPage(read('view.html'), JSON.parse(read('lines.json')));
+  const libs = JSON.parse(read('libraries.json'));
   pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))
     .replace('__PAGE__', () => JSON.stringify(html))
     .replace('__LIBS__', () => JSON.stringify(libs));
@@ -23,3 +39,4 @@ if (require.main === module) {
   console.log(source.packages.map(p => p.id + ' ' + p.version));
 }
 module.exports = compile;
+module.exports.renderPage = renderPage;

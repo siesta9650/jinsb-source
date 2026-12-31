@@ -11,7 +11,7 @@
   const selectedFile = () => String(pref('file') || '').trim();
   const switchOn = key => Number(pref(key)) === 1;
   const bounded = (key, def, lo, hi) => {
-    const v = Number(pref(key) ?? def);
+    const raw = pref(key) ?? def; const v = Number(raw) || parseInt(String(raw).replace(/[^0-9]/g,''),10);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
   };
   function report(text) {
@@ -57,13 +57,7 @@
   // A saved switch value (including "on" after an upgrade) is not a new request.
   function trackLoadRequest() {
     const file = selectedFile();
-    const reload = switchOn('reload');
-    if (file !== allowedFile) allowedFile = '';
-    if (reload !== reloadState) {
-      reloadState = reload;
-      allowedFile = file;
-      if (file) report('zip-request');
-    }
+    if (file !== allowedFile) { allowedFile = file; if (file) report('zip-request'); }
   }
   function target() {
     const file = selectedFile();
@@ -80,7 +74,7 @@
     }
     return {url,origin,file,slot:Math.round(bounded('slot',1,1,32)),watch:true,
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
-            focus:bounded('focus',25,0,100),reload:reloadState};
+            focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),reload:reloadState};
   }
   // Only the chosen ZIP in jinsb's own Documents directory, never a URL or a subpath.
   function readZip(name) {
@@ -88,24 +82,39 @@
     const folder = __send('~/Documents', 'stringByExpandingTildeInPath', []);
     if (!folder || !String(folder).endsWith('/Documents')) throw Error('找不到 jinsb 資料夾');
     report('zip-folder');
-    const path = folder + '/' + name;
+    let path = folder + '/live2d/' + name;
     // Keep the file metadata native. A full attributes dictionary also contains
     // dates and other non-primitive values that can be unsafe to copy to JS.
-    const url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
-    const info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+    let url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
+    let info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+    if (!info || !info.isRegularFile()) {
+      path = folder + '/' + name;
+      url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
+      info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+    }
     if (!info || !info.isRegularFile() || info.isSymbolicLink())
-      throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb 資料夾');
+      throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb/live2d 資料夾');
     report('zip-file');
     const handle = cls('NSFileHandle').fileHandleForReadingAtPath_(path);
     if (!handle) throw Error('無法開啟 ZIP，請確認檔案已下載到手機');
     try {
       report('zip-handle');
-      // Read one byte past the limit so a larger file is never truncated and used.
-      const data = handle.readDataUpToLength_error_(zipLimit+1,null);
-      const count = data ? Number(data.length()) : 0;
-      if (!Number.isInteger(count) || count <= 0) throw Error('ZIP 空白或無法讀取');
-      if (count > zipLimit) throw Error('ZIP 必須小於或等於 16 MB');
-      return data;
+      // Read and base64-encode in 192 KiB chunks (a multiple of 3, so the
+      // pieces join cleanly). Converting one huge NSString through the
+      // bridge overflows the JS stack, and NSData cannot cross at all.
+      const parts = [];
+      let count = 0;
+      for (;;) {
+        const chunk = handle.readDataUpToLength_error_(196608,null);
+        const n = chunk ? Number(chunk.length()) : 0;
+        if (!Number.isInteger(n) || n <= 0) break;
+        count += n;
+        if (count > zipLimit) throw Error('ZIP 必須小於或等於 16 MB');
+        parts.push(String(chunk.base64EncodedStringWithOptions_(0)));
+        if (n < 196608) break;
+      }
+      if (count <= 0) throw Error('ZIP 空白或無法讀取');
+      return { b64: parts.join(''), count };
     } finally {
       handle.closeAndReturnError_(null);
     }
@@ -143,25 +152,42 @@
     // in both directions, but passes NSData by reference.
     report('zip-open');
     const zip = readZip(data.file);
-    const count = Number(zip.length());
+    const count = zip.count;
     report('zip-read ' + count + ' bytes');
     const parts = html(data,count).split('<!--ZIP_BYTES-->');
     if (parts.length !== 2) throw Error('zip-template');
-    const start = htmlBytes(parts[0]), end = htmlBytes(parts[1]);
     report('zip-template-ready');
+    // The bridge cannot archive NSData into SpringBoard (nil is sent), so the
+    // ZIP travels as a base64 NSString inside the HTML instead.
+    const payload = zip.b64;
     const expected = 4 * Math.ceil(count / 3);
-    const doc = cls('NSMutableData').dataWithCapacity_(expected + start.length() + end.length());
-    if (!doc) throw Error('zip-buffer');
-    doc.appendData_(start);
-    const payload = zip.base64EncodedDataWithOptions_(0);
-    if (!payload || Number(payload.length()) !== expected) throw Error('zip-encode');
+    if (payload.length !== expected) throw Error('zip-encode');
     report('zip-encoded');
-    doc.appendData_(payload);
-    doc.appendData_(end);
     report('zip-webkit');
     const base = cls('NSURL').URLWithString_('about:blank');
-    web.loadData_MIMEType_characterEncodingName_baseURL_(doc,'text/html','UTF-8',base);
-    report('zip-sent');
+    // One 12 MB HTML string kills the bridge process; load the small page
+    // first, then feed the base64 in 256 KiB evaluateJavaScript chunks.
+    web.loadHTMLString_baseURL_(parts[0] + parts[1], base);
+    let offset = 0, wait = 30, stopFeed = null;
+    const feed = () => {
+      try {
+        if (wait > 0) { wait--; return; }
+        if (offset >= payload.length) {
+          if (typeof stopFeed === 'function') stopFeed();
+          web.evaluateJavaScript_completionHandler_('window.petZipDone && window.petZipDone()', null);
+          report('zip-sent');
+          return;
+        }
+        const chunk = payload.slice(offset, offset + 262144);
+        offset += chunk.length;
+        web.evaluateJavaScript_completionHandler_(
+          'window.petZipChunk && window.petZipChunk("' + chunk + '")', null);
+      } catch (e) {
+        if (typeof stopFeed === 'function') stopFeed();
+        report('zip-feed ' + (e && e.message || e));
+      }
+    };
+    stopFeed = every(0.1, feed);
   }
   function visibility(flag) {
     if (!web) return;
@@ -195,7 +221,7 @@
     if (!v) throw Error('無法建立 WebKit 視圖');
     const clear = cls('UIColor').clearColor();
     v.setHidden_(true);
-    v.setUserInteractionEnabled_(false);
+    v.setUserInteractionEnabled_(true);
     v.setAccessibilityElementsHidden_(true);
     v.setOpaque_(false);
     v.setBackgroundColor_(clear);
@@ -225,9 +251,9 @@
       catch (e) {
         settings = {url:'',file:'',origin:'',watch:true,problem:e.message};
       }
-      const {fps,zoom,focus,...source} = settings;
+      const {fps,zoom,focus,volume,...source} = settings;
       const key = JSON.stringify(source);
-      const tuning = JSON.stringify({fps,zoom,focus});
+      const tuning = JSON.stringify({fps,zoom,focus,volume});
       const frame = position(host);
       if (!web) web = create(frame);
       if (frame.join('/') !== lastFrame) {
@@ -245,7 +271,7 @@
         try {
           if (settings.problem) throw Error(settings.problem);
           if (failedKey === key) throw Error(failure);
-          if (settings.waiting) report('zip-wait · 請切換一次「載入／重新載入」');
+          if (settings.waiting) report('zip-wait');
           load(settings);
         } catch (e) {
           failedKey = key;
@@ -279,7 +305,7 @@
     if (enabled) {
       snoozeUntil = pendingUntil = 0;
       failedKey = failure = '';
-      allowedFile = switchOn('autoZip') ? selectedFile() : '';
+      allowedFile = selectedFile();
       reloadState = switchOn('reload');
       report(version + ' · ready');
       update(true);
