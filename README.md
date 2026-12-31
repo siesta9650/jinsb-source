@@ -6,30 +6,27 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.2.10 實驗版
+## Live2D 透明桌寵 · 0.2.11 實驗版
 
-0.2.10 可直接用選單切換模型。逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
+0.2.11 可直接用選單切換模型。逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.10 · ready`，再回到主畫面。預設「沿用檔名」會保留原本的設定。
+更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.11 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
 
-1. 安裝並啟用「Live2D 透明桌寵」。未選擇模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
+1. 安裝並啟用「Live2D 透明桌寵」。找不到模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
-3. 在「模型來源」選角色，將「ZIP 內造型」設為「模型 1」，回主畫面等待載入。載入期間會顯示階段。傳送 ZIP 的百分比按已接收的資料量計算，解壓資源的百分比按檔案數計算。
+3. 在「角色」選擇愛音或爽世，將「ZIP 內造型」設為「模型 1」，回主畫面等待載入。載入期間會顯示階段。傳送 ZIP 的百分比按已接收的資料量計算，解壓資源的百分比按檔案數計算。
 4. ZIP 上限為 16 MiB，須包含 `index.json`、`*.model.json` 或 `*.model3.json`，並保留模型本體、貼圖及動作檔的相對路徑。多套模型依 JSON 路徑排序。
 
 ### 選擇模型
 
-| 模型來源 | 使用方式 |
-| --- | --- |
-| 千早愛音 | 依序尋找 `anon.zip`、`anon1.zip`、`Anon-Live2D-originals.zip`。 |
-| 長崎爽世 | 依序尋找 `soyo.zip`、`Soyo-Live2D-originals.zip`。 |
-| 從資料夾選擇 | 回主畫面後，直接點選 `jinsb/live2d` 中的 ZIP。選擇在本次執行期間有效，切換「重新選檔／重載」可再次開啟清單。 |
-| 沿用檔名 | 使用「自訂檔名」欄，保留舊版設定。 |
-| 小貓預覽 | 暫時切回小貓，保留已填的檔名。 |
+| 角色 | 唯一檔名 | 造型 |
+| --- | --- | --- |
+| 千早愛音 | `anon.zip` | 1 至 15 |
+| 長崎爽世 | `soyo.zip` | 1 至 14 |
 
-[jinsb 2.3.0 的選單](https://github.com/34306/jinsb/blob/2.3.0/jinsb/Sources.m#L208-L228)使用套件預先列出的選項。其他檔名的清單由桌寵在手機本機顯示。模型和檔案清單不會上傳。
+直接點選 [jinsb 2.3.0 的內建選單](https://github.com/34306/jinsb/blob/2.3.0/jinsb/PrefsUI.m#L64-L73) 切換角色。只檢查所選角色的指定檔名，不掃描目錄。替換同名 ZIP 後切換一次「重新載入」。從愛音的第 15 套切換至爽世時會先顯示第 1 套。
 
-爽世的 28 句繁中短句取材自 [haneoka 的長崎爽世語音資料](https://haneoka.org/intl/ja/characters/4/voices/)，經過改寫並搭配模型內的動作與表情。爽世採用無聲字幕，不播放愛音的音檔。愛音保留原有台詞和音量設定。
+爽世共有 163 句無聲繁中字幕。前 28 句取材自 [haneoka 的長崎爽世語音情境](https://haneoka.org/intl/ja/characters/4/voices/)，另有 135 句新寫的桌寵對話，共搭配 26 組動作和表情。這些文字為非官方改寫與創作。爽世不播放愛音的音檔。愛音保留原有台詞和音量設定。
 
 播放器需 WebKit、WebGL 和網路，會下載顯示函式庫，點按有語音的台詞時會向外部站台請求音檔。支援 Cubism 2 和部分 `.moc3` 模型。請只使用可信來源的檔案。
 
@@ -40,7 +37,6 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 - `zip-read` 表示 ZIP 已讀取。`zip-sent` 表示已送出所有分段，網頁端仍需完成解壓與繪製。
 - `Pet:cubism-2` 或 `Pet:cubism-web` 表示已繪製模型。`Pet:guide` 表示正在顯示小貓。
 - `zip-index` 請先選模型 1，`zip-missing` 表示 ZIP 內缺檔，`library` 請檢查網路。
-- 若要單獨測試讀檔和解壓，可使用 [pet-check.zip](https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/pet-check.zip) 並選模型 1。小貓下方出現綠色 **ZIP OK** 及 Log 出現 `Pet:zip-ok` 即代表測試成功。
 
 <details>
 <summary>播放器原始碼與相依套件</summary>

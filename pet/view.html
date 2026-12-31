@@ -159,7 +159,7 @@ function fail(reason) {
   guide.removeAttribute('hidden');
   mark('error-'+reason);
   const message=reason==='zip-index'?'找不到造型，請先選模型 1':
-    reason==='local'?'請檢查檔名和 ZIP 大小':
+    reason==='local'?'請檢查 '+(options.soyo?'soyo.zip':'anon.zip')+' 檔案和大小':
     reason.startsWith('library')?'請檢查網路連線':
     reason.startsWith('timeout')?'載入逾時，請重新載入':
     reason==='zip-missing'?'模型缺少檔案':'載入失敗，請查看 Log';
@@ -267,7 +267,7 @@ async function init(){
     const files=modern?spec.FileReferences:spec;
     if(!(modern?files.Moc:files.model)||!Array.isArray(modern?files.Textures:files.textures)) throw Error('format');
     const modelFile=modern?files.Moc:files.model;
-    if(/(?:^|\/)soyo(?:[_.-]|$)/i.test(modelFile) || /\/039_[^/]+\//.test(spec.url))
+    if(options.soyo || /(?:^|\/)soyo(?:[_.-]|$)/i.test(modelFile) || /\/039_[^/]+\//.test(spec.url))
       petLines=soyoLines;
     const motions=(modern?files.Motions:files.motions)||{};
     const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));tapMotions=Object.keys(motions);

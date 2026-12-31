@@ -26,12 +26,9 @@ function compile() {
     throw Error('Invalid pet/soyo.json');
   const soyoData=JSON.stringify(soyo).replace(/</g,'\\u003c');
   const html = renderPage(template.replace('__SOYO_LINES__',()=>soyoData), JSON.parse(read('lines.json')));
-  const picker = read('picker.html');
-  new vm.Script(picker.match(/<script nonce="picker">([\s\S]*?)<\/script>/)[1], {filename:'pet/picker.html'});
   const libs = JSON.parse(read('libraries.json'));
   pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))
     .replace('__PAGE__', () => JSON.stringify(html))
-    .replace('__PICKER__', () => JSON.stringify(picker))
     .replace('__LIBS__', () => JSON.stringify(libs));
   new vm.Script(pkg.script);
   return pkg;

@@ -1,29 +1,23 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "author": "ting",
   "section": "Home Screen",
-  "description": "把 ZIP 放到「我的 iPhone」的 jinsb/live2d。在「模型來源」選角色，或選「從資料夾選擇」後回主畫面點選檔案。",
+  "description": "把 anon.zip、soyo.zip 放到「我的 iPhone」的 jinsb/live2d。在「角色」選擇愛音或爽世，回到主畫面自動載入。",
   "prefs": [
     {
       "key": "sourceMode",
       "kind": "choice",
-      "title": "模型來源",
-      "default": "沿用檔名",
-      "options": ["沿用檔名", "千早愛音", "長崎爽世", "從資料夾選擇", "小貓預覽"]
+      "title": "角色",
+      "default": "千早愛音",
+      "options": ["千早愛音", "長崎爽世"]
     },
     {
       "key": "rescan",
       "kind": "switch",
-      "title": "重新選檔／重載（切換一次）",
+      "title": "重新載入（切換一次）",
       "default": false
-    },
-    {
-      "key": "file",
-      "kind": "text",
-      "title": "自訂檔名（沿用檔名時）",
-      "default": ""
     },
     {
       "key": "slot",
@@ -45,12 +39,7 @@
         "模型 12",
         "模型 13",
         "模型 14",
-        "模型 15",
-        "模型 16",
-        "模型 17",
-        "模型 18",
-        "模型 19",
-        "模型 20"
+        "模型 15"
       ]
     },
     {

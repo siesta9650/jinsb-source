@@ -8,6 +8,7 @@ const simulate=require('./test.cjs');
   try {
     const stub=simulate();
     const size=()=>({width:stub.rect[2],height:stub.rect[3]});
+    stub.tick();
     const resting=stub.rect;
     const page=await browser.newPage({viewport:size(),deviceScaleFactor:2});
     const errors=[];
@@ -15,7 +16,7 @@ const simulate=require('./test.cjs');
     await page.route('**/*',r=>r.abort());
     await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-01-01T00:00:02Z'));
-    await page.setContent(stub.loads[0]);
+    await page.setContent(stub.loads[0].replace('"pendingZip":true','"pendingZip":false'));
     await page.evaluate(()=>{
       avatar={motion(){},expression(){}};
       window.sources=[];
@@ -87,6 +88,25 @@ const simulate=require('./test.cjs');
       return failed;
     });
     assert.deepEqual(overflow,[]);
+    const soyoRun=await page.evaluate(()=>{
+      petLines=soyoLines;
+      window.petBag=[];
+      const seen=new Set(),bad=[];
+      let previous;
+      for(let i=0;i<petLines.length;i++){
+        window.petTap();
+        const text=textBox.textContent;
+        seen.add(text);
+        if(!current.silent || textBox.scrollHeight>textBox.clientHeight ||
+           textBox.scrollWidth>textBox.clientWidth || bubble.offsetTop<layer.clientHeight*.51)
+          bad.push(i);
+        previous=text;
+      }
+      window.petTap();
+      return {unique:seen.size,repeated:previous===textBox.textContent,bad};
+    });
+    assert.deepEqual(soyoRun,{unique:163,repeated:false,bad:[]});
+    console.log('PASS: 163 distinct Soyo lines, layout, no audio, shuffle and no boundary repeat');
     await page.evaluate(()=>{petLines=soyoLines;window.petBag=[0];window.petTap()});
     await tick(240);
     let baseline;
@@ -126,22 +146,8 @@ const simulate=require('./test.cjs');
     assert(await count()<await page.locator('#bubbleText span').count());
     await tick(4300);assert(!await visible());
     await page.clock.resume();
-    // No profile names come from page code. Only an index can return to the host.
-    const odd='Z <img onerror=alert(1)>.zip';
-    const menu=simulate({names:['1.zip','2.zip','3.zip','4.zip','5.zip','6.zip',odd]});
-    menu.prefs.sourceMode='從資料夾選擇';menu.apply();
-    await page.goto('about:blank');
-    await page.setViewportSize({width:menu.rect[2],height:menu.rect[3]});
-    await page.setContent(menu.loads.at(-1));
-    await page.locator('#next').click();
-    assert.equal(await page.locator('img').count(),0);
-    await page.getByRole('button',{name:odd}).click();
-    menu.title=await page.title();
-    assert.match(menu.title,/^Pet:pick:\d+:6$/);
-    menu.tick();menu.finish();
-    assert.equal(menu.readPath,'/test/Documents/live2d/'+odd);
-    assert(!menu.loads.at(-1).includes(odd));
-    console.log('PASS: local file list, pagination, text escaping, selection and ZIP handoff');
+    const menu=simulate();
+    menu.prefs.sourceMode='長崎爽世';menu.apply();
     await page.goto('about:blank');
     await page.setContent(menu.loads.at(-1));
     assert(await page.locator('#loadPanel').isVisible());
