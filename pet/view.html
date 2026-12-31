@@ -42,6 +42,7 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
  </g></g>
 </svg>
 <canvas id="stage" hidden></canvas>
+<script id="archive" type="application/octet-stream"><!--ZIP_BYTES--></script>
 <script nonce="petview">
 'use strict';
 const options=__OPTIONS__;
@@ -50,6 +51,12 @@ document.currentScript.remove();
 const guide=document.getElementById('guide');
 const canvas=document.getElementById('stage');
 let app, avatar, running=true, heartbeat=Date.now(), status='loading';
+let resizeModel=null;
+window.petTune=function(params) {
+  Object.assign(options, params);
+  if(app) app.ticker.maxFPS=options.fps;
+  if(resizeModel) resizeModel();
+};
 function mark(value){status=value;document.title='Pet:'+value;}
 function visibility(){
   const paused=!running || document.hidden || (options.watch && Date.now()-heartbeat>9000);
@@ -74,10 +81,29 @@ function loadLib(key) {
 }
 function fail(reason) {
   if(app) app.stop();
+  if(resizeModel) window.removeEventListener('resize',resizeModel);
+  resizeModel=null;
   avatar=null;
   canvas.hidden=true;
   guide.removeAttribute('hidden');
   mark('error-'+reason);
+}
+function decodeZip(count) {
+  const node=document.getElementById('archive');
+  const text=node.textContent;
+  node.remove();
+  if(!Number.isInteger(count) || count<=0 || count>16777216 || text.length!==4*Math.ceil(count/3))
+    throw Error('zip-length');
+  // No iterable conversion of a multi-megabyte binary string. One result buffer
+  // and at most 24 KiB of temporary decoded text at any time.
+  const out=new Uint8Array(count);
+  let n=0;
+  for(let start=0;start<text.length;start+=32768) {
+    const part=atob(text.slice(start,start+32768));
+    for(let i=0;i<part.length;i++) out[n++]=part.charCodeAt(i);
+  }
+  if(n!==count || out[0]!==80 || out[1]!==75) throw Error('zip-header');
+  return out;
 }
 // A local archive never supplies script code or a network origin.
 async function openZip(bytes,slot) {
@@ -128,16 +154,14 @@ async function zipSettings(bundle) {
   return settings;
 }
 async function init(){
-  if(!options.url && !options.zip) {guide.removeAttribute('hidden');mark('guide');return}
+  if(!options.url && !options.zipBytes) {guide.removeAttribute('hidden');mark('guide');return}
   let phase='manifest';
   const limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
   try {
     let spec,bundle;
-    if(options.zip) {
+    if(options.zipBytes) {
       phase='zip';
-      const data=Uint8Array.from(atob(options.zip),c=>c.charCodeAt(0));
-      options.zip=null;
-      bundle=await openZip(data,options.slot);
+      bundle=await openZip(decodeZip(options.zipBytes),options.slot);
       spec=bundle.spec;
     }
     else {
@@ -159,7 +183,7 @@ async function init(){
     phase='webgl';
     const ratio=Math.min(2,window.devicePixelRatio||1);
     app=new PIXI.Application({view:canvas, width:innerWidth,height:innerHeight, resolution:ratio,
-      backgroundAlpha:0,clearBeforeRender:true,antialias:true,autoStart:false,sharedTicker:false,
+      backgroundAlpha:0,clearBeforeRender:true,antialias:false,autoStart:false,sharedTicker:false,
       powerPreference:'low-power',autoDensity:true});
     app.ticker.maxFPS=options.fps;
     // Keep only one render loop. Stop both model updates and drawing when offscreen.
@@ -182,6 +206,7 @@ async function init(){
       const free=h-nativeH*scale;
       model.y=free<0?free*options.focus/100:free;
     }
+    resizeModel=layout;
     layout(); window.addEventListener('resize',layout);
     app.stage.addChild(model);
     app.ticker.add(()=>model.update(Math.min(100,app.ticker.deltaMS)));

@@ -6,7 +6,7 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.1.0 實驗版
+## Live2D 透明桌寵 · 0.1.1 實驗版
 
 桌寵跟著主畫面顯示，預設放在右下方。可以直接點按下方的圖示，進入 App 或鎖定時會嘗試暫停。請讓 jinsb 留在背景。桌寵與時鐘、充電動畫可分開啟用。
 
@@ -17,7 +17,20 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 **相容性**　需可用的 WKWebView 與 WebGL。支援 Cubism 2 和部分 `.moc3` 模型，未涵蓋所有新版功能。載入時需連網取得固定校驗碼的顯示函式庫。本機 ZIP 在裝置上解析，播放器不會把模型檔上傳到 repo。請只開啟可信來源的檔案。
 
-**排除問題**　切換「重新載入」後回到主畫面。如果仍是小貓，在 jinsb 的 Log 找 `Live2D Pet`。出現 `zip-index` 請先選序號 1，`zip-missing` 表示缺檔，`library` 請檢查連線，`manifest` 請檢查網址及跨來源權限。若看不到小貓，先查看是否有 WebKit 或主畫面視圖錯誤。已做瀏覽器與模擬測試，尚未在 iPhone 實測。
+### 從 0.1.0 更新
+
+如果一開啟 jinsb 就閃退，先在「檔案」暫時把 ZIP 改名，保留原檔。重新整理來源，將「Live2D 透明桌寵」更新到 0.1.1，再把檔名改回來。將模型序號設為 1，切換一次「重新載入」並回到主畫面。
+
+0.1.1 會等設定儲存後再載入 ZIP。檔案內容以原生資料物件交給 WebKit，減少 jinsb 複製大字串的記憶體開銷。調整幀數、縮放或對焦時會沿用已載入的模型。已做瀏覽器與模擬測試，尚未在 iPhone 實測。
+
+### 查看載入紀錄
+
+在 jinsb 的 Log 搜尋 `Live2D Pet`。若 App 意外關閉，重開後可從 Log 的分享按鈕匯出 `jinsb_log.txt`。排查時只需分享故障時間附近的桌寵紀錄，請先遮掉個人資訊。
+
+- `0.1.1 · ready` 表示新版已啟動。`Pet:guide` 表示小貓預覽已載入。
+- `zip-open` → `zip-folder` → `zip-file` → `zip-read` 依序代表開始開檔、找到資料夾、確認檔案大小及讀取完成。
+- `zip-webkit` 表示準備交給 WebKit，`zip-sent` 表示已送出。看到 `Pet:cubism-2` 或 `Pet:cubism-web` 才代表模型已繪製。
+- 若回到小貓，查看同一時間的錯誤。`zip-index` 請先選序號 1，`zip-missing` 表示 ZIP 內缺檔，`library` 請檢查連線，`manifest` 請檢查網址及跨來源權限。修正後切換一次「重新載入」。
 
 <details>
 <summary>播放器原始碼與相依套件</summary>

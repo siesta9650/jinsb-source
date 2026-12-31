@@ -4,6 +4,7 @@
   const libraries = __LIBS__;
   let enabled = false, timer = null, web = null, host = null, shown = false;
   let contentKey = '', lastFrame = '', reported = '', snoozeUntil = 0, nextCheck = 0;
+  let pendingUntil = 0, lastTuning = '', failedKey = '', failure = '';
   const bounded = (key, def, lo, hi) => {
     const v = Number(pref(key) ?? def);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
@@ -68,21 +69,67 @@
     if (typeof __send !== 'function') throw Error('此版本不支援本機 ZIP，請改用 HTTPS 模型網址');
     const folder = __send('~/Documents', 'stringByExpandingTildeInPath', []);
     if (!folder || !String(folder).endsWith('/Documents')) throw Error('找不到 jinsb 資料夾');
+    report('zip-folder');
     const path = folder + '/' + name;
     const attrs = cls('NSFileManager').defaultManager().attributesOfItemAtPath_error_(path,null);
     if (!attrs || attrs.NSFileType !== 'NSFileTypeRegular') throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb 資料夾');
     if (!(Number(attrs.NSFileSize)>0 && Number(attrs.NSFileSize)<=16777216)) throw Error('ZIP 必須小於或等於 16 MB');
-    const data = cls('NSData').dataWithContentsOfFile_(path);
+    report('zip-file ' + attrs.NSFileSize + ' bytes');
+    const data = cls('NSData').dataWithContentsOfFile_options_error_(path,1,null);
     if (!data) throw Error('無法讀取 ZIP，請確認檔案已下載到手機');
-    return data.base64EncodedStringWithOptions_(0);
+    if (Number(data.length()) !== Number(attrs.NSFileSize)) throw Error('ZIP 大小變動，請等複製完成');
+    return data;
   }
-  function html(data) {
+  function html(data, bytes = 0) {
     const {file,...config}=data;
-    if (file) config.zip=readZip(file);
+    config.zipBytes=bytes;
     const vars = JSON.stringify(config).replace(/</g,'\\u003c');
     return page.replaceAll('__ORIGIN__', () => data.origin)
       .replace('__LIBRARIES__', () => JSON.stringify(libraries))
       .replace('__OPTIONS__', () => vars);
+  }
+  // Only encode the two small HTML fragments here. JavaScriptCore does not
+  // guarantee a browser btoa(), and NSData is returned through the normal proxy.
+  function htmlBytes(text) {
+    const s = encodeURIComponent(text).replace(/%([0-9A-F]{2})/g,
+      (_, hex) => String.fromCharCode(parseInt(hex,16)));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let encoded = '';
+    for (let i=0; i<s.length; i+=3) {
+      const v = (s.charCodeAt(i)<<16) | (s.charCodeAt(i+1)<<8) | s.charCodeAt(i+2);
+      encoded += alphabet[v>>18] + alphabet[(v>>12)&63] +
+        (i+1<s.length ? alphabet[(v>>6)&63] : '=') + (i+2<s.length ? alphabet[v&63] : '=');
+    }
+    const bytes = cls('NSData').alloc().initWithBase64EncodedString_options_(encoded,0);
+    if (!bytes || Number(bytes.length()) !== s.length) throw Error('zip-template');
+    return bytes;
+  }
+  function load(data) {
+    if (!data.file) {
+      web.loadHTMLString_baseURL_(html(data),null);
+      return;
+    }
+    // Keep ZIP data native throughout. The script bridge copies NSString values
+    // in both directions, but passes NSData by reference.
+    report('zip-open');
+    const zip = readZip(data.file);
+    const count = Number(zip.length());
+    report('zip-read ' + count + ' bytes');
+    const parts = html(data,count).split('<!--ZIP_BYTES-->');
+    if (parts.length !== 2) throw Error('zip-template');
+    const start = htmlBytes(parts[0]), end = htmlBytes(parts[1]);
+    const expected = 4 * Math.ceil(count / 3);
+    const doc = cls('NSMutableData').dataWithCapacity_(expected + start.length() + end.length());
+    if (!doc) throw Error('zip-buffer');
+    doc.appendData_(start);
+    const payload = zip.base64EncodedDataWithOptions_(0);
+    if (!payload || Number(payload.length()) !== expected) throw Error('zip-encode');
+    doc.appendData_(payload);
+    doc.appendData_(end);
+    report('zip-webkit');
+    const base = cls('NSURL').URLWithString_('about:blank');
+    web.loadData_MIMEType_characterEncodingName_baseURL_(doc,'text/html','UTF-8',base);
+    report('zip-sent');
   }
   function visibility(flag) {
     if (!web) return;
@@ -103,7 +150,7 @@
       try { web.loadHTMLString_baseURL_('<title>Stopped</title>', null); } catch (_) {}
     }
     web = host = null;
-    lastFrame = contentKey = '';
+    lastFrame = contentKey = lastTuning = '';
     shown = false;
   }
   function create(frame) {
@@ -128,7 +175,7 @@
     whenGone(v,'setHidden:',1);
     return v;
   }
-  function update() {
+  function update(starting = false) {
     if (!enabled || Date.now() < snoozeUntil) return;
     try {
       if (away()) { hide(); return; }
@@ -139,7 +186,15 @@
         if (web) web.removeFromSuperview();
         lastFrame = '';
       }
-      const settings = target(), key = JSON.stringify(settings);
+      if (Date.now() < pendingUntil) return;
+      let settings;
+      try { settings = target(); }
+      catch (e) {
+        settings = {url:'',file:'',origin:'',watch:true,problem:e.message};
+      }
+      const {fps,zoom,focus,...source} = settings;
+      const key = JSON.stringify(source);
+      const tuning = JSON.stringify({fps,zoom,focus});
       const frame = position(host);
       if (!web) web = create(frame);
       if (frame.join('/') !== lastFrame) {
@@ -147,15 +202,35 @@
         lastFrame = frame.join('/');
       }
       if (!web.superview()) host.addSubview_(web);
-      if (contentKey !== key) {
-        web.loadHTMLString_baseURL_(html(settings),null);
+      if (starting === true && settings.file) {
+        report('0.1.1 · ZIP queued');
+        return;
+      }
+      const changed = contentKey !== key;
+      if (changed) {
+        if (failedKey !== key) { failedKey = ''; failure = ''; }
+        try {
+          if (settings.problem) throw Error(settings.problem);
+          if (failedKey === key) throw Error(failure);
+          load(settings);
+        } catch (e) {
+          failedKey = key;
+          failure = String(e.message || 'zip-load').slice(0,100);
+          report('回到預覽小貓 · ' + failure);
+          web.loadHTMLString_baseURL_(html({origin:'',url:'',watch:true}), null);
+        }
         contentKey = key;
+        lastTuning = tuning;
         nextCheck = 0;
+      } else if (lastTuning !== tuning && failedKey !== key) {
+        web.evaluateJavaScript_completionHandler_('window.petTune && window.petTune('+tuning+')',null);
+        lastTuning = tuning;
       }
       if (!shown || Date.now() >= nextCheck) {
         visibility(true);
-        const title = safeCall(web,'title');
-        if (typeof title === 'string' && title.startsWith('Pet:')) report(title);
+        // WebKit can still report the preceding page's title on the load tick.
+        const title = changed ? null : safeCall(web,'title');
+        if (!failedKey && typeof title === 'string' && title.startsWith('Pet:')) report(title);
         nextCheck = Date.now() + 3000;
       }
     } catch (e) {
@@ -168,9 +243,11 @@
     if (enabled === !!on) return;
     enabled = !!on;
     if (enabled) {
-      snoozeUntil = 0;
-      update();
-      timer = every(0.75, update);
+      snoozeUntil = pendingUntil = 0;
+      failedKey = failure = '';
+      report('0.1.1 · ready');
+      update(true);
+      timer = every(0.75, () => update());
     } else {
       if (typeof timer === 'function') timer();
       timer = null;
@@ -178,6 +255,7 @@
     }
   }
   onSwitch(switchPet);
-  onPrefs(() => { snoozeUntil = 0; update(); });
+  // The text field's save callback must not synchronously load an archive.
+  onPrefs(() => { snoozeUntil = 0; pendingUntil = Date.now() + 400; });
   switchPet(true);
 })();

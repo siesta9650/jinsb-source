@@ -10,7 +10,14 @@ assert.equal(new Set(feed.packages.map(x=>x.id)).size, feed.packages.length);
 function simulate(opts={}) {
   const prefs=Object.fromEntries(pkg.prefs.map(p=>[p.key,p.default]));
   const state={prefs, time:0, attached:false, loads:[], activity:[], logs:[], locked:false, app:false,
-    cover:false, screen:[0,0,390,844], missing:false, windowHidden:false};
+    cover:false, screen:[0,0,390,844], missing:false, windowHidden:false, reads:0, readsJs:0, maxText:0};
+  const payload=Buffer.from(opts.zip||'UEsFBg==','base64');
+  if(opts.file)prefs.file=opts.file;
+  function native(data) {
+    return {data,length:()=>data.length,
+      base64EncodedStringWithOptions_(){state.readsJs++;throw Error('JS string transfer');},
+      base64EncodedDataWithOptions_:()=>native(Buffer.from(data.toString('base64')))};
+  }
   const wrap=func=>({respondsToSelector_:()=>true,call:func});
   const shared=func=>wrap(()=>wrap(func));
   const host=Object.assign(wrap(()=>[45,0,34,0]),{
@@ -23,16 +30,30 @@ function simulate(opts={}) {
     setUnderPageBackgroundColor_:v=>state.under=v,setBackgroundColor_:v=>state.bg=v,
     setAccessibilityElementsHidden_:v=>state.a11yHidden=v,
     scrollView:()=>({setBounces_(){},setScrollEnabled_(){},setBackgroundColor_(){}}),
-    loadHTMLString_baseURL_:text=>state.loads.push(text), stopLoading(){},
+    loadHTMLString_baseURL_(text){state.maxText=Math.max(state.maxText,text.length);state.loads.push(text);},
+    loadData_MIMEType_characterEncodingName_baseURL_(doc,mime,encoding,base){
+      assert.equal(mime,'text/html');assert.equal(encoding,'UTF-8');assert.equal(base,'about:blank');
+      state.loads.push(Buffer.concat(doc.parts).toString('utf8'));
+    },stopLoading(){},
     removeFromSuperview:()=>state.attached=false, superview:()=>state.attached?host:null,
     evaluateJavaScript_completionHandler_:q=>state.activity.push(q)
   });
   const classes={
     NSFileManager:{defaultManager:()=>({attributesOfItemAtPath_error_:file=>{
       state.readPath=file;
-      return {NSFileType:'NSFileTypeRegular',NSFileSize:opts.tooLarge?20000000:5000};
+      if(opts.missing)return null;
+      return {NSFileType:opts.symlink?'NSFileTypeSymbolicLink':'NSFileTypeRegular',NSFileSize:opts.tooLarge?20000000:payload.length};
     }})},
-    NSData:{dataWithContentsOfFile_:()=>({base64EncodedStringWithOptions_:()=>opts.zip || 'UEsFBg=='})},
+    NSData:{
+      dataWithContentsOfFile_options_error_(){state.reads++;return opts.unreadable?null:native(payload)},
+      alloc:()=>({initWithBase64EncodedString_options_(s,flags){
+        assert.equal(flags,0);
+        state.maxText=Math.max(state.maxText,s.length);
+        return native(Buffer.from(s,'base64'));
+      }})
+    },
+    NSMutableData:{dataWithCapacity_:()=>({parts:[],appendData_(p){this.parts.push(p.data)}})},
+    NSURL:{URLWithString_:s=>s},
     SBLockScreenManager:shared(()=>state.locked), SBCoverSheetPresentationManager:shared(()=>state.cover),
     UIApplication:shared(()=>state.app?{}:null),UIColor:{clearColor:()=>0},
     WKWebViewConfiguration:{alloc:()=>({init:()=>({setWebsiteDataStore_(){}})})},
@@ -40,12 +61,17 @@ function simulate(opts={}) {
     WKWebView:opts.noWebkit?null:{alloc:()=>({initWithFrame_configuration_:()=>web})}
   };
   vm.runInNewContext(pkg.script,{
-    __send:() => '/test/Documents',
+    __send:(s,m)=>{
+      state.maxText=Math.max(state.maxText,s.length);
+      assert.equal(m,'stringByExpandingTildeInPath');assert.equal(s,'~/Documents');
+      return '/test/Documents';
+    },
     cls:k=>classes[k],views:()=>state.missing?[]:[host],log:m=>state.logs.push(m),pref:k=>prefs[k],
     whenGone:(obj,sel,val)=>{assert.equal(sel,'setHidden:');assert.equal(val,1)},
-    onSwitch:fn=>state.toggle=fn,onPrefs:fn=>state.apply=fn,Date:{now:()=>state.time},
+    onSwitch:fn=>state.toggle=fn,onPrefs:fn=>state.edit=fn,Date:{now:()=>state.time},
     every:(sec,fn)=>{assert(!state.tick);state.tick=()=>{state.time+=sec*1000; fn()};return ()=>{state.tick=null}}
   },{timeout:1000});
+  state.apply=()=>{state.edit();state.tick();};
   return state;
 }
 function test(){
@@ -69,16 +95,41 @@ function test(){
   p.toggle(false);assert(!p.tick&&p.hidden&&!p.attached);
   p.missing=true;p.toggle(true);assert(!p.attached);p.missing=false;p.tick();assert(p.attached);
   for(const url of ['file:///private/example.json','javascript:alert(1)','https://a.com/x.svg','https://a.com/<img>.json','https://bad@example.com/model.json']){
-    p.prefs.model=url;p.apply();assert(!p.attached);assert(p.logs.at(-1).includes('HTTPS'));
+    p.prefs.model=url;p.apply();assert(p.attached && p.loads.at(-1).includes('"zipBytes":0'));assert(p.logs.at(-1).includes('HTTPS'));
   }
   p.prefs.model='';p.apply();assert(p.attached);
-  p.prefs.file='../test.zip';p.apply();assert(!p.attached && !p.readPath);
-  p.prefs.file='測試.zip';p.apply();
+  p.prefs.file='../test.zip';p.apply();assert(p.attached && !p.readPath);
+  p.prefs.file='測試.zip';p.edit();assert(!p.readPath);p.tick();
   assert.equal(p.readPath,'/test/Documents/測試.zip');
-  assert(p.loads.at(-1).includes('"zip":"UEsFBg=="')&&!p.loads.at(-1).includes('測試.zip'));
+  assert(p.loads.at(-1).includes('>UEsFBg==</script>')&&!p.loads.at(-1).includes('測試.zip'));
+  assert(p.loads.at(-1).includes('位置預覽小貓'));
+  assert.equal(p.logs.at(-1),'Live2D Pet: zip-sent');
+  p.title='Pet:cubism-2';
+  for(let i=0;i<4;i++)p.tick();
+  assert.equal(p.logs.at(-1),'Live2D Pet: Pet:cubism-2');
+  assert(!p.logs.some(msg=>msg.includes('測試.zip')));
+  assert.equal(p.readsJs,0);assert.equal(p.reads,1);
+  p.prefs.zoom=125;p.prefs.fps=10;p.prefs.focus=40;p.apply();assert.equal(p.reads,1);
+  assert(p.activity.some(m=>m.includes('petTune')));
+  p.prefs.slot=4;p.edit();p.prefs.slot=5;p.edit();p.tick();assert.equal(p.reads,2);
+  for(const kind of ['missing','symlink','unreadable']) {
+    const bad=simulate({file:'test.zip',[kind]:true});
+    assert(!bad.readPath);bad.tick();assert(bad.attached && bad.loads.at(-1).includes('"zipBytes":0'));
+    for(let j=0;j<20;j++)bad.tick();
+    assert.equal(bad.reads,kind==='unreadable'?1:0);assert.equal(bad.loads.length,1);
+  }
+  for(const bytes of [9201274,16777216]){
+    const data=Buffer.alloc(bytes,42);data[0]=80;data[1]=75;
+    const big=simulate({file:'large.zip',zip:data.toString('base64')});
+    assert.equal(big.reads,0);big.tick();
+    assert.equal(big.readsJs,0);assert.equal(big.reads,1);assert(big.maxText<32768);
+    const body=big.loads.at(-1).match(/octet-stream">([^<]+)<\/script>/)[1];
+    assert(Buffer.from(body,'base64').equals(data));
+    console.log('ZIP',bytes,'bytes, max JS text into native API',big.maxText,'chars');
+  }
   const tooLarge=simulate({tooLarge:true});tooLarge.prefs.file='big.zip';tooLarge.apply();
-  assert(!tooLarge.attached && tooLarge.logs.at(-1).includes('16 MB'));
-  const missing=simulate({noWebkit:true});assert(!missing.attached&&missing.logs[0].includes('WKWebView'));
+  assert(tooLarge.attached && tooLarge.reads===0 && tooLarge.logs.at(-1).includes('16 MB'));
+  const missing=simulate({noWebkit:true});assert(!missing.attached&&missing.logs.some(m=>m.includes('WKWebView')));
   console.log('PASS: exact package, transparent background, touch passthrough, layout, lock, cover, app, return, no window, reload, disable, invalid URL and unavailable WebKit');
 }
 module.exports=simulate;

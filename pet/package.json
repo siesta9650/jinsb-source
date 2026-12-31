@@ -1,7 +1,7 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "ting",
   "section": "Home Screen",
   "description": "主畫面專用，點按穿透。使用自己的 ZIP 或 HTTPS 模型 JSON 網址，留空顯示小貓預覽。實驗版，需 WebKit 與 WebGL，載入模型時需連網取得顯示函式庫。",
