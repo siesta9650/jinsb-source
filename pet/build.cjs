@@ -5,13 +5,16 @@ const dir = __dirname;
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n');
 // The host script embeds an HTML string. Its own syntax check cannot see a
 // syntax error in the separate JavaScript that runs inside WKWebView.
-function renderPage(template, lines) {
+function serializeLines(lines, file) {
   if (!Array.isArray(lines) || !lines.length ||
       !lines.every(row=>Array.isArray(row) && row.length===3 && row.every(x=>typeof x==='string')))
-    throw Error('Invalid pet/lines.json');
-  if (template.split('__PET_LINES__').length !== 2) throw Error('Missing or duplicate lines placeholder');
-  const data = JSON.stringify(lines).replace(/</g,'\\u003c')
+    throw Error('Invalid '+file);
+  return JSON.stringify(lines).replace(/</g,'\\u003c')
     .replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+}
+function renderPage(template, lines) {
+  if (template.split('__PET_LINES__').length !== 2) throw Error('Missing or duplicate lines placeholder');
+  const data = serializeLines(lines,'pet/lines.json');
   const html = template.replace('__PET_LINES__', () => data);
   const script = html.match(/<script nonce="petview">([\s\S]*?)<\/script>/);
   if (!script) throw Error('Missing player script');
@@ -22,11 +25,11 @@ function compile() {
   const pkg = JSON.parse(read('package.json'));
   const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'));
   const soyo=JSON.parse(read('soyo.json'));
-  if(!soyo.length || soyo.some(([text,audio,motion]) => !text ||
-    typeof audio!=='string' || (audio && !/^voices\/[\w-]+\.(mp3|m4a|wav)$/i.test(audio)) ||
+  const soyoData=serializeLines(soyo,'pet/soyo.json');
+  if(soyo.some(([text,audio,motion]) => !text ||
+    !audio.startsWith('https://haneoka.org/runtime/intl/cri/sound/') ||
     !/^[a-z]+\d{2}$/.test(motion)))
     throw Error('Invalid pet/soyo.json');
-  const soyoData=JSON.stringify(soyo).replace(/</g,'\\u003c');
   const html = renderPage(template.replace('__SOYO_LINES__',()=>soyoData), JSON.parse(read('lines.json')));
   const libs = JSON.parse(read('libraries.json'));
   pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))

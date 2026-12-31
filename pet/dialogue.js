@@ -24,16 +24,17 @@ function indexSoyoVoices(entries){
 }
 
 function nextLine(){
-  const voiced=petLines===soyoLines && soyoClips.size && !options.allSoyo;
-  const bagKey=voiced ? 'petBag.soyo.voice.'+Array.from(soyoClips.keys()).join('-') :
+  const voicedIdx=petLines===soyoLines ? petLines.map((l,i)=>i).filter(i=>soyoClips.has(i)||String(petLines[i][1]||'').startsWith('http')) : [];
+  const voiced=petLines===soyoLines && voicedIdx.length && !options.allSoyo;
+  const bagKey=voiced ? 'petBag.soyo.voice.'+voicedIdx.join('-') :
     petLines===soyoLines ? 'petBag.soyo' : 'petBag';
   if(!window.petBag){
     try { window.petBag=JSON.parse(localStorage.getItem(bagKey)||'null'); } catch(_) {}
   }
   const bag=window.petBag;
   if(!Array.isArray(bag) || !bag.length ||
-    !bag.every(i=>Number.isInteger(i) && petLines[i] && (!voiced || soyoClips.has(i)))){
-    const order=voiced ? Array.from(soyoClips.keys()) : petLines.map((_,i)=>i);
+    !bag.every(i=>Number.isInteger(i) && petLines[i] && (!voiced || voicedIdx.includes(i)))){
+    const order=voiced ? voicedIdx.slice() : petLines.map((_,i)=>i);
     for(let i=order.length-1;i>0;i--){
       const j=Math.floor(Math.random()*(i+1));
       [order[i],order[j]]=[order[j],order[i]];
@@ -225,7 +226,7 @@ window.petTap=function(){
   reveal(line);
   const clip=petLines===soyoLines && soyoClips.get(lastLine);
   if(clip) speak(line,null,clip);
-  else if(petLines!==soyoLines && url) speak(line,url);
+  else if(url && url.startsWith('http')) speak(line,url);
   else voiceEnded(line,true);
 };
 // Touch and pen grant user activation on release. A cancelled touch

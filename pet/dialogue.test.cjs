@@ -116,7 +116,8 @@ const simulate=require('./test.cjs');
         window.petTap();
         const text=textBox.textContent;
         seen.add(text);
-        if(!current.silent || textBox.scrollHeight>textBox.clientHeight ||
+        if(current.silent || !current.loading || !petLines[lastLine][1] ||
+           textBox.scrollHeight>textBox.clientHeight ||
            textBox.scrollWidth>textBox.clientWidth || bubble.offsetTop<layer.clientHeight*.51)
           bad.push(i);
         previous=text;
@@ -124,30 +125,28 @@ const simulate=require('./test.cjs');
       window.petTap();
       return {unique:seen.size,repeated:previous===textBox.textContent,bad};
     });
-    assert.deepEqual(soyoRun,{unique:163,repeated:false,bad:[]});
-    console.log('PASS: 163 distinct Soyo lines, layout, no audio, shuffle and no boundary repeat');
+    assert.deepEqual(soyoRun,{unique:require('./soyo.json').length,repeated:false,bad:[]});
+    console.log('PASS: Soyo lines, layout, voice requests, shuffle and no boundary repeat');
     const localRun=await page.evaluate(async()=>{
       const seen=[],files=new Map(),requested=[],originalFetch=window.fetch;
       const clip=name=>({name,_data:{uncompressedSize:8},async:async()=>new Uint8Array(8)});
-      for(const path of ['voices/talk-64.mp3','voices/022.m4a','voices/163.wav','voices/004.js','other/005.wav'])
+      for(const path of ['voices/001.mp3','voices/022.m4a','voices/121.wav','voices/004.js','other/005.wav'])
         files.set(path,clip(path));
       indexSoyoVoices(files);
       window.fetch=async url=>{requested.push(url.startsWith('blob:'));return response};
-      for(let i=0;i<3;i++){
+      for(const index of [0,21,120,52]){
+        window.petBag=[index];
         window.petTap();seen.push(lastLine);
         for(let j=0;j<16 && !current.source;j++) await Promise.resolve();
         if(!current.source) throw Error('no local voice');
         current.source.onended();
       }
-      options.allSoyo=true;
-      window.petBag=[52];window.petTap();
-      const silent=current.silent;
       indexSoyoVoices(new Map());
       window.fetch=originalFetch;
-      return {seen:seen.sort((a,b)=>a-b),requested,silent};
+      return {seen,requested};
     });
-    assert.deepEqual(localRun,{seen:[0,21,162],requested:[true,true,true],silent:true});
-    console.log('PASS: local Soyo audio only, numbered files, matching aliases and all-lines mode');
+    assert.deepEqual(localRun,{seen:[0,21,120,52],requested:[true,true,true,false]});
+    console.log('PASS: numbered Soyo files take precedence, other lines retain their URLs');
     await page.evaluate(()=>{petLines=soyoLines;window.petBag=[0];window.petTap()});
     await tick(240);
     let baseline;

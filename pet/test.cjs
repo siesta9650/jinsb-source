@@ -139,7 +139,12 @@ function test(){
   assert(p.attached&&!p.hidden&&p.events&&!p.opaque&&p.a11yHidden);
   assert.equal(p.bg,0);assert.equal(p.under,0);
   assert(!p.loads[0].includes('__LIBRARIES__'));
-  new vm.Script(p.loads[0].match(/<script nonce="petview">([\s\S]*?)<\/script>/)[1]);
+  const player=p.loads[0].match(/<script nonce="petview">([\s\S]*?)<\/script>/)[1];
+  new vm.Script(player);
+  // Verify both layers of JSON escaping after the host constructs the actual web page.
+  const packed=JSON.parse(player.match(/, soyoLines=(\[.*\]);\nlet petLines/)[1]);
+  assert.deepEqual(packed,require('./soyo.json'));
+  assert(packed.some(([text])=>text.includes('\n')));
   const old=p.rect; p.prefs.x=0;p.prefs.y=0;p.apply();
   assert.notDeepEqual(p.rect,old);assert.equal(p.rect[0],0);assert.equal(p.rect[1],45);
   p.screen=[0,0,844,390]; p.prefs.size=80;p.prefs.y=100;p.apply();
