@@ -203,6 +203,63 @@ const simulate=require('./test.cjs');
     await page.mouse.click(60,70);
     assert(await page.evaluate(()=>sources.length===beforeResume+1));
     console.log('PASS: stalled resume falls back on the same line without duplicate playback');
+    // Use the same player and a simulated native resize. Keep the actual
+    // two-turn scripts and bubble DOM, but never contact a media server.
+    await page.evaluate(()=>{
+      const actor=()=>({model:{scale:{set(){}},motion(){},expression(){},update(){}},w:140,h:187});
+      homeActor=actor();avatar=homeActor.model;
+      visitor=actor();visitor.model.visible=false;
+      options.watch=false;options.chance=0;
+      window.urls=[];
+      window.fetch=async url=>{urls.push(url);return response};
+      window.petTap();
+    });
+    assert(await page.evaluate(()=>!scene && !current.turn));
+    await page.evaluate(()=>{
+      options.chance=100;
+      window.urls=[];
+      window.available=scenes.slice();
+      window.petVisible(true);
+    });
+    for(const [i,id] of [10129,10130,10131,10152,10153,10154].entries()){
+      const left=i<3;
+      await page.evaluate(({i,left})=>{
+        options.space={width:innerWidth,span:innerWidth*2,home:left?innerWidth:0,fromLeft:left};
+        scenes.splice(0,scenes.length,available[i]);
+        window.petTap();
+      },{i,left});
+      assert.equal(await page.title(),'Pet:duo');
+      await page.setViewportSize({...size(),width:size().width*2});
+      await page.evaluate(()=>updateScene(100));
+      assert(await page.evaluate(()=>scene.phase==='enter' && visitor.model.visible &&
+        (options.space.fromLeft?visitor.model.x<0:visitor.model.x>innerWidth/2)));
+      await page.evaluate(()=>updateScene(500));
+      await tick(4500);
+      const name=()=>page.locator('#speaker').textContent();
+      const box=()=>page.locator('#bubble').boundingBox();
+      const first=await box();
+      assert.equal(await name(),left?'千早愛音':'長崎爽世');
+      assert.equal(await page.evaluate(()=>scene.story.id),id);
+      assert(await page.evaluate(()=>current.typed && !current.spoken && textBox.scrollHeight<=textBox.clientHeight));
+      await page.evaluate(()=>{window.petTap();current.source.onended()});
+      await tick(1200);
+      assert.equal(await name(),left?'長崎爽世':'千早愛音');
+      assert.deepEqual(await box(),first);
+      assert.equal(await page.locator('#bubble').count(),1);
+      await page.evaluate(()=>current.source.onended());
+      await tick(5000);
+      assert(await page.evaluate(()=>scene.phase==='exit' && !current));
+      await page.evaluate(()=>updateScene(500));
+      assert(await page.evaluate(()=>!scene && bubble.hidden && !visitor.model.visible));
+      await page.setViewportSize(size());
+      const pair=await page.evaluate(()=>urls.splice(0));
+      assert.equal(pair.length,2);
+      assert(pair[0].endsWith('_Call_0'+(i%3+1)+'.mp3'));
+      assert(pair[1].endsWith('_Res_0'+(i%3+1)+'.mp3'));
+    }
+    await page.evaluate(()=>{window.petTap();window.petVisible(false)});
+    assert(await page.evaluate(()=>!scene && !current && !visitor.model.visible));
+    console.log('PASS: six duets, both edges, speaker tags, shared bubble, voice order, exit and hide');
     await page.clock.resume();
     const menu=simulate();
     menu.prefs.sourceMode='長崎爽世';menu.apply();

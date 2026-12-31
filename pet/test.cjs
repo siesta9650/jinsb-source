@@ -12,7 +12,7 @@ function simulate(opts={}) {
   const state={prefs, time:0, attached:false, loads:[], activity:[], logs:[], locked:false, app:false,
     cover:false, screen:[0,0,390,844], missing:false, windowHidden:false, reads:0, readsJs:0,
     folderChecks:0, opens:0, closes:0, maxText:0};
-  const payload=Buffer.from(opts.zip||'UEsFBg==','base64');
+  let payload=Buffer.from(opts.zip||'UEsFBg==','base64');
   if(opts.file)prefs.file=opts.file;
   function native(data) {
     return {data,length:()=>data.length,
@@ -53,6 +53,7 @@ function simulate(opts={}) {
       assert.equal(file,state.readPath);
       if(opts.cannotOpen)return null;
       state.opens++;
+      if(opts.archives) payload=opts.archives[file.split('/').at(-1)];
       let offset=0;
       const data=opts.tooLarge?Buffer.alloc(16777217):opts.empty?Buffer.alloc(0):payload;
       return {
@@ -86,16 +87,17 @@ function simulate(opts={}) {
     onSwitch:fn=>state.toggle=fn,onPrefs:fn=>state.edit=fn,Date:{now:()=>state.time},
     every:(sec,fn)=>{
       if(sec===0.1){assert(!state.feed);state.feed=fn;return ()=>{state.feed=null}}
+      if(sec===0.15){assert(!state.checkRoom);state.checkRoom=fn;return ()=>{state.checkRoom=null}}
       assert(!state.tick);state.tick=()=>{state.time+=sec*1000; fn()};return ()=>{state.tick=null}
     }
   },{timeout:1000});
   state.apply=()=>{state.edit();state.tick();};
-  state.finish=()=>{
+  state.finish=(guest=false)=>{
     assert(state.feed);
     const start=state.activity.length;
     for(let i=0;state.feed && i<160;i++)state.feed();
     assert(!state.feed);
-    const calls=state.activity.slice(start);
+    const calls=state.activity.slice(start).map(q=>guest?q.replaceAll('petGuest','petZip'):q);
     assert.equal(calls.pop(),'window.petZipDone && window.petZipDone()');
     const parts=calls.map(q=>q.match(/^window\.petZipChunk && window\.petZipChunk\("([A-Za-z0-9+/=]+)",\d+\)$/)[1]);
     assert(parts.every(x=>x.length<=262144));
@@ -105,6 +107,34 @@ function simulate(opts={}) {
 }
 function test(){
   const p=simulate();
+  p.prefs.preloadSoyo=false;
+  for(const soyo of [false,true]){
+    const pair=simulate();
+    pair.prefs.sourceMode=soyo?'長崎爽世':'千早愛音';
+    pair.prefs.guestSlot='模型 15';
+    pair.prefs.x=soyo?0:100;
+    pair.apply();pair.finish();
+    assert.equal(pair.opens,1);
+    assert(pair.loads.at(-1).includes('"guest":{"file":"'+(soyo?'anon':'soyo')+'.zip","slot":'+(soyo?15:1)+'}'));
+    pair.title='Pet:cubism-2';pair.tick();pair.finish(true);
+    assert(pair.readPath.endsWith(soyo?'/anon.zip':'/soyo.zip'));
+    const small=pair.rect;
+    pair.title='Pet:duo';pair.checkRoom();
+    assert.deepEqual(pair.rect,[0,small[1],390,small[3]]);
+    pair.title='Pet:duo-ready';pair.checkRoom();
+    assert.deepEqual(pair.rect,small);
+    pair.prefs.duoChance=0;pair.apply();
+    assert.equal(pair.opens,2);
+    assert(pair.activity.some(x=>x.includes('"chance":0,')));
+    pair.title='Pet:duo';pair.checkRoom();pair.locked=true;pair.tick();
+    assert.deepEqual(pair.rect,small);
+    pair.toggle(false);assert(!pair.checkRoom && !pair.feed);
+  }
+  const solo=simulate({names:['anon.zip']});
+  solo.tick();solo.finish();solo.title='Pet:cubism-2';solo.tick();
+  assert.equal(solo.loads.length,1);
+  assert(solo.activity.some(x=>x.includes('petGuestFailed')));
+  console.log('PASS: optional guest, fallback, two directions, restoration and no reads on tap');
   assert(p.logs.includes('Live2D Pet: '+pkg.version+' · ready'));
   assert(!pkg.script.includes('attributesOfItemAtPath'));
   const {renderPage}=require('./build.cjs');

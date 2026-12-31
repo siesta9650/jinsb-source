@@ -7,7 +7,7 @@
   let enabled = false, timer = null, web = null, host = null, shown = false;
   let contentKey = '', lastFrame = '', reported = '', snoozeUntil = 0, nextCheck = 0;
   let pendingUntil = 0, lastTuning = '', failedKey = '', failure = '';
-  let stopFeed=null;
+  let stopFeed=null, pendingGuest=null, stopRoom=null, enlarged=false, room=null;
   const bounded = (key, def, lo, hi) => {
     const raw = pref(key) ?? def; const v = Number(raw) || parseInt(String(raw).replace(/[^0-9]/g,''),10);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
@@ -51,16 +51,25 @@
     const height = width*4/3;
     const frame = [left+l+(usableW-width)*bounded('x',96,0,100)/100,
                    top+t+(usableH-height)*bounded('y',84,0,100)/100,width,height].map(Math.round);
-    return {frame};
+    const minX=Math.round(left+l),maxX=Math.round(left+l+usableW);
+    const [x,y,px,py]=frame;
+    const fromLeft=x-minX>=maxX-x-px;
+    // Cover the entry edge and the home frame without crossing either inset.
+    const span=Math.min(maxX-minX,Math.max(2*px,fromLeft?x+px-minX:maxX-x));
+    const origin=fromLeft?minX:maxX-span;
+    return {frame,wide:[origin,y,span,py],space:{fromLeft,home:x-origin,width:px,span}};
   }
   function target(){
     const soyo=pref('sourceMode')==='長崎爽世';
     const file=soyo?'soyo.zip':'anon.zip';
     const slot=Math.round(bounded('slot',1,1,20));
+    const guestSlot=Math.round(bounded('guestSlot',slot,1,15));
+    const preload=Number(pref(soyo?'preloadAnon':'preloadSoyo')??1)===1;
     // The two costume lists have different lengths. Preserve the saved slot
     // for the other character and use the first costume if it is unavailable.
     return {file,soyo,slot:slot>(soyo?14:15)?1:slot,watch:true,
-            allSoyo:soyo && pref('soyoLines')==='全部台詞',
+            guest:preload?{file:soyo?'anon.zip':'soyo.zip',slot:guestSlot>(soyo?15:14)?1:guestSlot}:null,
+            chance:bounded('duoChance',30,0,100),
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
             focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),
             reload:Number(pref('rescan'))===1};
@@ -136,34 +145,63 @@
     }
     const base=cls('NSURL').URLWithString_('about:blank');
     web.loadHTMLString_baseURL_(html(data),base);
-    report('zip-open');
-    const zip = readZip(data.file);
+    transfer(data.file,false);
+    pendingGuest=data.guest;
+  }
+  function transfer(file,guest){
+    const name=guest?'petGuest':'petZip';
+    report(guest?'guest-open':'zip-open');
+    const zip = readZip(file);
     const count = zip.count;
     report('zip-read ' + count + ' bytes');
     const payload = zip.b64;
     const expected = 4 * Math.ceil(count / 3);
     if (payload.length !== expected) throw Error('zip-encode');
     report('zip-encoded');
-    let offset = 0, wait = 30;
+    let offset = 0, wait = guest?0:30;
     const feed = () => {
       try {
         if (wait > 0) { wait--; return; }
         if (offset >= payload.length) {
           cancelFeed();
-          web.evaluateJavaScript_completionHandler_('window.petZipDone && window.petZipDone()', null);
-          report('zip-sent');
+          web.evaluateJavaScript_completionHandler_('window.'+name+'Done && window.'+name+'Done()', null);
+          report(guest?'guest-sent':'zip-sent');
+          if(guest) stopRoom=every(0.15,syncRoom);
           return;
         }
         const chunk = payload.slice(offset, offset + 262144);
         offset += chunk.length;
         web.evaluateJavaScript_completionHandler_(
-          'window.petZipChunk && window.petZipChunk("' + chunk + '",'+count+')', null);
+          'window.'+name+'Chunk && window.'+name+'Chunk("'+chunk+'",'+count+')', null);
       } catch (e) {
         cancelFeed();
-        report('zip-feed ' + (e && e.message || e));
+        if(guest) guestError(e);
+        else report('zip-feed ' + (e && e.message || e));
       }
     };
     stopFeed = every(0.1, feed);
+  }
+  function guestError(e){
+    report('guest-skip '+String(e.message||e).slice(0,100));
+    web.evaluateJavaScript_completionHandler_('window.petGuestFailed && window.petGuestFailed()',null);
+  }
+  function resetRoom(){
+    if(stopRoom) stopRoom();
+    stopRoom=null;
+    pendingGuest=null;
+    if(enlarged && web && room) web.setFrame_(room.frame);
+    enlarged=false;
+  }
+  function syncRoom(){
+    if(!web || !shown || !room) return;
+    const title=safeCall(web,'title');
+    if(!title) return;
+    if(title==='Pet:guest-error'){resetRoom();return}
+    const expand=title==='Pet:duo';
+    if(enlarged!==expand){
+      web.setFrame_(expand?room.wide:room.frame);
+      enlarged=expand;
+    }
   }
   function visibility(flag) {
     if (!web) return;
@@ -175,8 +213,10 @@
   }
   function hide() {
     if (shown) visibility(false);
+    if(enlarged){web.setFrame_(room.frame);enlarged=false}
   }
   function release() {
+    resetRoom();
     cancelFeed();
     if (web) {
       try { visibility(false); } catch (_) {}
@@ -223,13 +263,16 @@
       }
       if (Date.now() < pendingUntil) return;
       const settings=target();
-      const {fps,zoom,focus,volume,...source} = settings;
+      const {fps,zoom,focus,volume,chance,...source} = settings;
       const key = JSON.stringify(source);
-      const tuning = JSON.stringify({fps,zoom,focus,volume});
+      room=position(host);
+      const {frame,space}=room;
+      const tuning = JSON.stringify({fps,zoom,focus,volume,chance,space});
       const changed = contentKey !== key;
-      const {frame}=position(host);
+      if(changed) resetRoom();
       if (!web) web = create(frame);
       if (frame.join('/')!==lastFrame) {
+        enlarged=false;
         web.setFrame_(frame);
         lastFrame=frame.join('/');
       }
@@ -243,7 +286,7 @@
         if (failedKey !== key) { failedKey = ''; failure = ''; }
         try {
           if (failedKey === key) throw Error(failure);
-          load(settings);
+          load({...settings,space});
         } catch (e) {
           failedKey = key;
           failure = String(e.message || 'zip-load').slice(0,100);
@@ -256,6 +299,14 @@
       } else if (lastTuning !== tuning && failedKey !== key) {
         web.evaluateJavaScript_completionHandler_('window.petTune && window.petTune('+tuning+')',null);
         lastTuning = tuning;
+      }
+      if(!changed && pendingGuest && !stopFeed){
+        const title=safeCall(web,'title');
+        if(title==='Pet:cubism-2' || title==='Pet:cubism-web'){
+          const guest=pendingGuest;
+          pendingGuest=null;
+          try {transfer(guest.file,true)} catch(e){guestError(e)}
+        }
       }
       if (!shown || Date.now() >= nextCheck) {
         visibility(true);

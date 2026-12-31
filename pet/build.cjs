@@ -23,14 +23,31 @@ function renderPage(template, lines) {
 }
 function compile() {
   const pkg = JSON.parse(read('package.json'));
-  const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'));
-  const soyo=JSON.parse(read('soyo.json'));
+  const anon=JSON.parse(read('lines.json')),soyo=JSON.parse(read('soyo.json'));
+  const scenes=JSON.parse(read('scenes.json')).map(([id,lead,num,...motions])=>{
+    if(!Number.isInteger(id) || !['anon','soyo'].includes(lead) || motions.length!==2)
+      throw Error('Invalid pet/scenes.json');
+    // Resolve existing call/response pairs by filename, independent of list order.
+    const turns=motions.map((motion,i)=>{
+      const isSoyo=(lead==='soyo') !== !!i;
+      const pair=isSoyo?'Soyo_Talk_CP_Anon':'Anon_Talk_CP_Soyo';
+      const suffix='_Result_'+pair+'_'+(i?'Res':'Call')+'_'+num+'.mp3';
+      const lines=isSoyo?soyo:anon;
+      const matches=lines.filter(row=>row[1].endsWith(suffix));
+      if(matches.length!==1 || !/^[a-z]+\d{2}$/.test(motion)) throw Error('Invalid turn '+id+' '+suffix);
+      return {soyo:isSoyo,index:lines.indexOf(matches[0]),motion};
+    });
+    return {id,turns};
+  });
+  if(!scenes.length || new Set(scenes.map(s=>s.id)).size!==scenes.length) throw Error('Invalid scenes');
+  const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'))
+    .replace('__DUO__',()=>read('duo.js')).replace('__SCENES__',()=>JSON.stringify(scenes).replace(/</g,'\\u003c'));
   const soyoData=serializeLines(soyo,'pet/soyo.json');
   if(soyo.some(([text,audio,motion]) => !text ||
     !audio.startsWith('https://haneoka.org/runtime/intl/cri/sound/') ||
     !/^[a-z]+\d{2}$/.test(motion)))
     throw Error('Invalid pet/soyo.json');
-  const html = renderPage(template.replace('__SOYO_LINES__',()=>soyoData), JSON.parse(read('lines.json')));
+  const html = renderPage(template.replace('__SOYO_LINES__',()=>soyoData), anon);
   const libs = JSON.parse(read('libraries.json'));
   pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))
     .replace('__PAGE__', () => JSON.stringify(html))

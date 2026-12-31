@@ -50,6 +50,7 @@ function nextLine(){
 
 // Only the overlay changes. Never resize the WebGL canvas for speech.
 function fitDialogue(){
+  if(scene) return fitSceneBubble();
   // Measure on the default 140 × 187 stage. A single scale includes text,
   // padding, borders and ornaments, even at the smallest size setting.
   const h=layer.clientHeight, w=layer.clientWidth;
@@ -101,6 +102,10 @@ function retire(line){
 function finishIfReady(line){
   if(current!==line || !line.spoken || !line.typed || line.hold) return;
   bubble.classList.add('done');
+  if(line.turn){
+    line.hold=setTimeout(()=>advanceScene(line),line.silent?2100:1050);
+    return;
+  }
   const delay=line.silent ? Math.max(2400,line.chars.length*105) : 1400;
   line.hold=setTimeout(()=>{
     if(current!==line) return;
@@ -155,7 +160,7 @@ async function resumeVoice(ctx){
 async function speak(line,url,clip){
   // Guard only the wait for playback. Once started, even a very long clip
   // must finish naturally before the dialogue can disappear.
-  line.loading=setTimeout(()=>voiceEnded(line,true),15000);
+  line.loading=setTimeout(()=>voiceEnded(line,true),line.turn?6500:15000);
   const local=clip && clip.async('uint8array').then(bytes=>{
     if(current!==line || line.spoken) return null;
     const ext=clip.name.split('.').pop().toLowerCase();
@@ -201,17 +206,20 @@ async function speak(line,url,clip){
   }
 }
 window.petTap=function(){
-  if(!avatar) return;
+  if(!avatar || scene) return;
   retire(current);
-  const [text,url,mood]=nextLine();
-  const groups=tapMotions.filter(k=>k.startsWith(mood||'smile'));
+  if(tryScene()) return;
+  showLine(nextLine(),avatar,null);
+};
+function showLine([text,url,mood],actor,turn){
+  const groups=turn?[turn.motion]:tapMotions.filter(k=>k.startsWith(mood||'smile'));
   if(groups.length){
     const group=groups[Math.floor(Math.random()*groups.length)];
-    try { avatar.motion(group,0,3); } catch(_) {}
-    try { avatar.expression(group); } catch(_) {}
+    try { actor.motion(group,0,3); } catch(_) {}
+    try { actor.expression(group); } catch(_) {}
   }
   const chars=segmenter?Array.from(segmenter.segment(text),x=>x.segment):Array.from(text);
-  const line=current={chars,index:0,abort:new AbortController()};
+  const line=current={chars,index:0,turn,abort:new AbortController()};
   // Lay out the complete sentence once so line breaks stay fixed while typing.
   textBox.replaceChildren(...chars.map(ch=>{
     const span=document.createElement('span');
@@ -224,7 +232,8 @@ window.petTap=function(){
   fitDialogue();
   bubble.classList.add('open');
   reveal(line);
-  const clip=petLines===soyoLines && soyoClips.get(lastLine);
+  const clip=turn ? turn.soyo && soyoClips.get(turn.index) :
+    petLines===soyoLines && soyoClips.get(lastLine);
   if(clip) speak(line,null,clip);
   else if(url && url.startsWith('http')) speak(line,url);
   else voiceEnded(line,true);
@@ -237,4 +246,4 @@ document.addEventListener('pointerup',e=>{
 document.addEventListener('pointerdown',e=>{
   if(e.isPrimary && e.pointerType==='mouse' && e.button===0) window.petTap();
 });
-window.addEventListener('pagehide',()=>retire(current));
+window.addEventListener('pagehide',()=>scene?closeScene():retire(current));

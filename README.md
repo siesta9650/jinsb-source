@@ -6,7 +6,9 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.2.17 實驗版
+## Live2D 透明桌寵 · 0.3.0 實驗版
+
+0.3.0 新增愛音和爽世的雙人語音對話。兩人共用一個逐字對話框，姓名牌跟著說話者切換。沿用原有 ZIP 即可。
 
 0.2.17 修復 0.2.15 和 0.2.16 的多行台詞導致播放器無法啟動的問題。保留 0.2.16 的台詞和設定，原有模型 ZIP 可直接沿用。
 
@@ -14,7 +16,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.2.17 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.3.0 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
 
 1. 安裝並啟用「Live2D 透明桌寵」。找不到模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
@@ -29,6 +31,16 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 | 長崎爽世 | `soyo.zip` | 1 至 14 |
 
 直接點選 [jinsb 2.3.0 的內建選單](https://github.com/34306/jinsb/blob/2.3.0/jinsb/PrefsUI.m#L64-L73) 切換角色。只檢查所選角色的指定檔名，不掃描目錄。替換同名 ZIP 後切換一次「重新載入」。從愛音的第 15 套切換至爽世時會先顯示第 1 套。
+
+### 雙人對話
+
+「角色」決定平時留在桌面的人。「預先載入模型」的愛音、爽世開關可同時開啟，預設全開。主角本來就會載入，另一位才需要預載。可用「來訪角色造型」指定編號，預設跟隨主角的造型編號。爽世沒有第 15 套，此時會改用第 1 套。
+
+先載入主角，接著背景預載來訪者。上方顯示「已就緒」後，點按有 30% 機率觸發。可把「雙人對話機率 %」調到 100 測試，設為 0 可暫停觸發。想省記憶體可關閉來訪者的預載。預載中或另一個 ZIP 缺失時，點按仍有單人互動。
+
+來訪者從空間較大的一側滑入，必要時主角會讓位，兩人等比例縮小。兩句台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者滑出，主角回到原位。雙人對話期間，兩人及進場範圍內的主畫面圖示可能暫時無法點按。
+
+六篇演出後故事沿用台詞庫裡的字幕與語音連結。[愛音 & 爽世 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10129/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10130/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10131/) ／ [爽世 & 愛音 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10152/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10153/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10154/)
 
 ### 爽世的語音
 
@@ -45,6 +57,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 - `zip-read` 表示 ZIP 已讀取。`zip-sent` 表示已送出所有分段，網頁端仍需完成解壓與繪製。
 - `Pet:cubism-2` 或 `Pet:cubism-web` 表示已繪製模型。`Pet:guide` 表示正在顯示小貓。
+- `Pet:duo-ready` 表示來訪者已預載。`guest-skip` 或 `Pet:guest-error` 表示來訪者預載失敗，請檢查另一個 ZIP 和造型設定。
 - `zip-index` 請先選模型 1，`zip-missing` 表示 ZIP 內缺檔，`library` 請檢查網路。
 
 <details>
