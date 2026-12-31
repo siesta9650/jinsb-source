@@ -2,9 +2,14 @@
 (() => {
   const page = __PAGE__;
   const libraries = __LIBS__;
+  const version = __VERSION__;
+  const zipLimit = 16 * 1024 * 1024;
   let enabled = false, timer = null, web = null, host = null, shown = false;
   let contentKey = '', lastFrame = '', reported = '', snoozeUntil = 0, nextCheck = 0;
   let pendingUntil = 0, lastTuning = '', failedKey = '', failure = '';
+  let allowedFile = '', reloadState = false;
+  const selectedFile = () => String(pref('file') || '').trim();
+  const switchOn = key => Number(pref(key)) === 1;
   const bounded = (key, def, lo, hi) => {
     const v = Number(pref(key) ?? def);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
@@ -49,10 +54,23 @@
     return [left+l+(usableW-width)*bounded('x',96,0,100)/100,
             top+t+(usableH-height)*bounded('y',84,0,100)/100,width,height].map(Math.round);
   }
+  // A saved switch value (including "on" after an upgrade) is not a new request.
+  function trackLoadRequest() {
+    const file = selectedFile();
+    const reload = switchOn('reload');
+    if (file !== allowedFile) allowedFile = '';
+    if (reload !== reloadState) {
+      reloadState = reload;
+      allowedFile = file;
+      if (file) report('zip-request');
+    }
+  }
   function target() {
-    const file = String(pref('file') || '').trim();
+    const file = selectedFile();
     if (file && (!/^[^\/\\:\x00-\x1f]+\.zip$/i.test(file) || file.startsWith('.')))
       throw Error('只接受 jinsb 資料夾內的 ZIP 檔名');
+    if (file && file !== allowedFile)
+      return {url:'',origin:'',file:'',watch:true,waiting:true};
     const url = file ? '' : String(pref('model') || '').trim();
     let origin = '';
     if (url) {
@@ -62,7 +80,7 @@
     }
     return {url,origin,file,slot:Math.round(bounded('slot',1,1,32)),watch:true,
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
-            focus:bounded('focus',25,0,100),reload:!!pref('reload')};
+            focus:bounded('focus',25,0,100),reload:reloadState};
   }
   // Only the chosen ZIP in jinsb's own Documents directory, never a URL or a subpath.
   function readZip(name) {
@@ -71,14 +89,26 @@
     if (!folder || !String(folder).endsWith('/Documents')) throw Error('找不到 jinsb 資料夾');
     report('zip-folder');
     const path = folder + '/' + name;
-    const attrs = cls('NSFileManager').defaultManager().attributesOfItemAtPath_error_(path,null);
-    if (!attrs || attrs.NSFileType !== 'NSFileTypeRegular') throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb 資料夾');
-    if (!(Number(attrs.NSFileSize)>0 && Number(attrs.NSFileSize)<=16777216)) throw Error('ZIP 必須小於或等於 16 MB');
-    report('zip-file ' + attrs.NSFileSize + ' bytes');
-    const data = cls('NSData').dataWithContentsOfFile_options_error_(path,1,null);
-    if (!data) throw Error('無法讀取 ZIP，請確認檔案已下載到手機');
-    if (Number(data.length()) !== Number(attrs.NSFileSize)) throw Error('ZIP 大小變動，請等複製完成');
-    return data;
+    // Keep the file metadata native. A full attributes dictionary also contains
+    // dates and other non-primitive values that can be unsafe to copy to JS.
+    const url = cls('NSURL').fileURLWithPath_isDirectory_(path,false);
+    const info = cls('NSFileWrapper').alloc().initWithURL_options_error_(url,0,null);
+    if (!info || !info.isRegularFile() || info.isSymbolicLink())
+      throw Error('請確認 ZIP 位於「我的 iPhone」的 jinsb 資料夾');
+    report('zip-file');
+    const handle = cls('NSFileHandle').fileHandleForReadingAtPath_(path);
+    if (!handle) throw Error('無法開啟 ZIP，請確認檔案已下載到手機');
+    try {
+      report('zip-handle');
+      // Read one byte past the limit so a larger file is never truncated and used.
+      const data = handle.readDataUpToLength_error_(zipLimit+1,null);
+      const count = data ? Number(data.length()) : 0;
+      if (!Number.isInteger(count) || count <= 0) throw Error('ZIP 空白或無法讀取');
+      if (count > zipLimit) throw Error('ZIP 必須小於或等於 16 MB');
+      return data;
+    } finally {
+      handle.closeAndReturnError_(null);
+    }
   }
   function html(data, bytes = 0) {
     const {file,...config}=data;
@@ -118,12 +148,14 @@
     const parts = html(data,count).split('<!--ZIP_BYTES-->');
     if (parts.length !== 2) throw Error('zip-template');
     const start = htmlBytes(parts[0]), end = htmlBytes(parts[1]);
+    report('zip-template-ready');
     const expected = 4 * Math.ceil(count / 3);
     const doc = cls('NSMutableData').dataWithCapacity_(expected + start.length() + end.length());
     if (!doc) throw Error('zip-buffer');
     doc.appendData_(start);
     const payload = zip.base64EncodedDataWithOptions_(0);
     if (!payload || Number(payload.length()) !== expected) throw Error('zip-encode');
+    report('zip-encoded');
     doc.appendData_(payload);
     doc.appendData_(end);
     report('zip-webkit');
@@ -187,6 +219,7 @@
         lastFrame = '';
       }
       if (Date.now() < pendingUntil) return;
+      trackLoadRequest();
       let settings;
       try { settings = target(); }
       catch (e) {
@@ -203,7 +236,7 @@
       }
       if (!web.superview()) host.addSubview_(web);
       if (starting === true && settings.file) {
-        report('0.1.1 · ZIP queued');
+        report(version + ' · ZIP queued');
         return;
       }
       const changed = contentKey !== key;
@@ -212,6 +245,7 @@
         try {
           if (settings.problem) throw Error(settings.problem);
           if (failedKey === key) throw Error(failure);
+          if (settings.waiting) report('zip-wait · 請切換一次「載入／重新載入」');
           load(settings);
         } catch (e) {
           failedKey = key;
@@ -245,7 +279,9 @@
     if (enabled) {
       snoozeUntil = pendingUntil = 0;
       failedKey = failure = '';
-      report('0.1.1 · ready');
+      allowedFile = switchOn('autoZip') ? selectedFile() : '';
+      reloadState = switchOn('reload');
+      report(version + ' · ready');
       update(true);
       timer = every(0.75, () => update());
     } else {
@@ -256,6 +292,10 @@
   }
   onSwitch(switchPet);
   // The text field's save callback must not synchronously load an archive.
-  onPrefs(() => { snoozeUntil = 0; pendingUntil = Date.now() + 400; });
+  onPrefs(() => {
+    if (enabled) trackLoadRequest();
+    snoozeUntil = 0;
+    pendingUntil = Date.now() + 400;
+  });
   switchPet(true);
 })();

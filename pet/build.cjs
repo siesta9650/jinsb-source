@@ -6,7 +6,8 @@ const read = f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\
 function compile() {
   const pkg = JSON.parse(read('package.json'));
   const html = read('view.html'), libs = JSON.parse(read('libraries.json'));
-  pkg.script = read('tweak.js').replace('__PAGE__', () => JSON.stringify(html))
+  pkg.script = read('tweak.js').replace('__VERSION__', () => JSON.stringify(pkg.version))
+    .replace('__PAGE__', () => JSON.stringify(html))
     .replace('__LIBS__', () => JSON.stringify(libs));
   new vm.Script(pkg.script);
   return pkg;

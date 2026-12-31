@@ -1,20 +1,21 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "ting",
   "section": "Home Screen",
-  "description": "主畫面專用，點按穿透。使用自己的 ZIP 或 HTTPS 模型 JSON 網址，留空顯示小貓預覽。實驗版，需 WebKit 與 WebGL，載入模型時需連網取得顯示函式庫。",
+  "description": "主畫面專用，點按穿透。選好 ZIP 後切換一次「載入／重新載入」。也支援 HTTPS 模型 JSON 網址，留空顯示小貓預覽。實驗版，需 WebKit、WebGL 和網路。",
   "prefs": [
     { "key": "file", "kind": "text", "title": "本機模型 ZIP（上限 16 MB）", "default": "", "pick": "public.zip-archive" },
+    { "key": "reload", "kind": "switch", "title": "載入／重新載入（切換一次）", "default": false },
     { "key": "slot", "kind": "slider", "title": "ZIP 內模型序號（依路徑排序）", "default": 1, "min": 1, "max": 32, "step": 1 },
+    { "key": "autoZip", "kind": "switch", "title": "啟動時自動讀 ZIP（成功後再開）", "default": false },
     { "key": "model", "kind": "text", "title": "或填模型 JSON 網址（HTTPS）", "default": "" },
     { "key": "size", "kind": "slider", "title": "寬度（短邊 %）", "default": 36, "min": 15, "max": 80, "step": 1 },
     { "key": "x", "kind": "slider", "title": "水平位置（左 → 右）", "default": 96, "min": 0, "max": 100, "step": 1 },
     { "key": "y", "kind": "slider", "title": "垂直位置（上 → 下）", "default": 84, "min": 0, "max": 100, "step": 1 },
     { "key": "fps", "kind": "slider", "title": "Live2D 每秒幀數", "default": 20, "min": 10, "max": 30, "step": 5 },
     { "key": "zoom", "kind": "slider", "title": "模型放大 %", "default": 100, "min": 60, "max": 240, "step": 5 },
-    { "key": "focus", "kind": "slider", "title": "放大時對焦高度（上 → 下）", "default": 25, "min": 0, "max": 100, "step": 5 },
-    { "key": "reload", "kind": "switch", "title": "重新載入（每次切換皆生效）", "default": false }
+    { "key": "focus", "kind": "slider", "title": "放大時對焦高度（上 → 下）", "default": 25, "min": 0, "max": 100, "step": 5 }
   ]
 }
