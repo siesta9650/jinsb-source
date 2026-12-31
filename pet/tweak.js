@@ -60,6 +60,7 @@
     // The two costume lists have different lengths. Preserve the saved slot
     // for the other character and use the first costume if it is unavailable.
     return {file,soyo,slot:slot>(soyo?14:15)?1:slot,watch:true,
+            allSoyo:soyo && pref('soyoLines')==='全部台詞',
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
             focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),
             reload:Number(pref('rescan'))===1};

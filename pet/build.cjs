@@ -22,7 +22,9 @@ function compile() {
   const pkg = JSON.parse(read('package.json'));
   const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'));
   const soyo=JSON.parse(read('soyo.json'));
-  if(!soyo.length || soyo.some(([text,audio,motion]) => !text || audio!=='' || !/^[a-z]+\d{2}$/.test(motion)))
+  if(!soyo.length || soyo.some(([text,audio,motion]) => !text ||
+    typeof audio!=='string' || (audio && !/^voices\/[\w-]+\.(mp3|m4a|wav)$/i.test(audio)) ||
+    !/^[a-z]+\d{2}$/.test(motion)))
     throw Error('Invalid pet/soyo.json');
   const soyoData=JSON.stringify(soyo).replace(/</g,'\\u003c');
   const html = renderPage(template.replace('__SOYO_LINES__',()=>soyoData), JSON.parse(read('lines.json')));

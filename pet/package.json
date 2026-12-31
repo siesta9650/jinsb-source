@@ -1,7 +1,7 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "author": "ting",
   "section": "Home Screen",
   "description": "把 anon.zip、soyo.zip 放到「我的 iPhone」的 jinsb/live2d。在「角色」選擇愛音或爽世，回到主畫面自動載入。",
@@ -12,6 +12,13 @@
       "title": "角色",
       "default": "千早愛音",
       "options": ["千早愛音", "長崎爽世"]
+    },
+    {
+      "key": "soyoLines",
+      "kind": "choice",
+      "title": "爽世台詞（需自備語音）",
+      "default": "優先有語音的台詞",
+      "options": ["優先有語音的台詞", "全部台詞"]
     },
     {
       "key": "rescan",

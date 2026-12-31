@@ -5,15 +5,35 @@ const textBox=document.getElementById('bubbleText');
 const segmenter=typeof Intl.Segmenter==='function'
   ? new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}) : null;
 let current=null, lastLine=-1;
+const soyoClips=new Map();
+
+function indexSoyoVoices(entries){
+  soyoClips.clear();
+  const files=new Map();
+  for(const [path,item] of entries){
+    if(/^voices\/[\w-]+\.(mp3|wav|m4a)$/i.test(path) && item._data.uncompressedSize>0)
+      files.set(path.toLowerCase(),item);
+  }
+  soyoLines.forEach(([,alias],i)=>{
+    const base='voices/'+String(i+1).padStart(3,'0');
+    const file=files.get(alias.toLowerCase()) || files.get(base+'.mp3') ||
+      files.get(base+'.m4a') || files.get(base+'.wav');
+    if(file) soyoClips.set(i,file);
+  });
+  window.petBag=null;
+}
 
 function nextLine(){
-  const bagKey=petLines===soyoLines ? 'petBag.soyo' : 'petBag';
+  const voiced=petLines===soyoLines && soyoClips.size && !options.allSoyo;
+  const bagKey=voiced ? 'petBag.soyo.voice.'+Array.from(soyoClips.keys()).join('-') :
+    petLines===soyoLines ? 'petBag.soyo' : 'petBag';
   if(!window.petBag){
     try { window.petBag=JSON.parse(localStorage.getItem(bagKey)||'null'); } catch(_) {}
   }
   const bag=window.petBag;
-  if(!Array.isArray(bag) || !bag.length || !bag.every(i=>Number.isInteger(i) && petLines[i])){
-    const order=petLines.map((_,i)=>i);
+  if(!Array.isArray(bag) || !bag.length ||
+    !bag.every(i=>Number.isInteger(i) && petLines[i] && (!voiced || soyoClips.has(i)))){
+    const order=voiced ? Array.from(soyoClips.keys()) : petLines.map((_,i)=>i);
     for(let i=order.length-1;i>0;i--){
       const j=Math.floor(Math.random()*(i+1));
       [order[i],order[j]]=[order[j],order[i]];
@@ -65,6 +85,10 @@ function releaseVoice(line){
     line.audio.removeAttribute('src');
     line.audio.load();
     line.audio=null;
+  }
+  if(line.localURL){
+    URL.revokeObjectURL(line.localURL);
+    line.localURL=null;
   }
 }
 function retire(line){
@@ -127,16 +151,24 @@ async function resumeVoice(ctx){
     if(ctx.state!=='running') throw Error('audio unavailable');
   } finally { clearTimeout(timer); }
 }
-async function speak(line,url){
+async function speak(line,url,clip){
   // Guard only the wait for playback. Once started, even a very long clip
   // must finish naturally before the dialogue can disappear.
   line.loading=setTimeout(()=>voiceEnded(line,true),15000);
+  const local=clip && clip.async('uint8array').then(bytes=>{
+    if(current!==line || line.spoken) return null;
+    const ext=clip.name.split('.').pop().toLowerCase();
+    const type={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav'}[ext];
+    return line.localURL=URL.createObjectURL(new Blob([bytes],{type}));
+  }).catch(()=>null);
   try {
     if(!window.petCtx || window.petCtx.state==='closed')
       window.petCtx=new (window.AudioContext||window.webkitAudioContext)();
     const ctx=window.petCtx;
     if(ctx.state!=='running') await resumeVoice(ctx);
+    if(local) url=await local;
     if(current!==line || line.spoken) return;
+    if(!url) return voiceEnded(line,true);
     const response=await fetch(url,{signal:line.abort.signal});
     if(!response.ok) throw Error('voice unavailable');
     const decoded=await ctx.decodeAudioData(await response.arrayBuffer());
@@ -152,7 +184,9 @@ async function speak(line,url){
     src.start();
     clearTimeout(line.loading);
   } catch(_) {
+    if(local) url=await local;
     if(current!==line || line.spoken) return;
+    if(!url) return voiceEnded(line,true);
     // Some servers permit an audio element but do not grant fetch access.
     try {
       const audio=line.audio=new Audio(url);
@@ -189,7 +223,9 @@ window.petTap=function(){
   fitDialogue();
   bubble.classList.add('open');
   reveal(line);
-  if(url) speak(line,url);
+  const clip=petLines===soyoLines && soyoClips.get(lastLine);
+  if(clip) speak(line,null,clip);
+  else if(petLines!==soyoLines && url) speak(line,url);
   else voiceEnded(line,true);
 };
 // Touch and pen grant user activation on release. A cancelled touch

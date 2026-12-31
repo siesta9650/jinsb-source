@@ -126,6 +126,28 @@ const simulate=require('./test.cjs');
     });
     assert.deepEqual(soyoRun,{unique:163,repeated:false,bad:[]});
     console.log('PASS: 163 distinct Soyo lines, layout, no audio, shuffle and no boundary repeat');
+    const localRun=await page.evaluate(async()=>{
+      const seen=[],files=new Map(),requested=[],originalFetch=window.fetch;
+      const clip=name=>({name,_data:{uncompressedSize:8},async:async()=>new Uint8Array(8)});
+      for(const path of ['voices/talk-64.mp3','voices/022.m4a','voices/163.wav','voices/004.js','other/005.wav'])
+        files.set(path,clip(path));
+      indexSoyoVoices(files);
+      window.fetch=async url=>{requested.push(url.startsWith('blob:'));return response};
+      for(let i=0;i<3;i++){
+        window.petTap();seen.push(lastLine);
+        for(let j=0;j<16 && !current.source;j++) await Promise.resolve();
+        if(!current.source) throw Error('no local voice');
+        current.source.onended();
+      }
+      options.allSoyo=true;
+      window.petBag=[52];window.petTap();
+      const silent=current.silent;
+      indexSoyoVoices(new Map());
+      window.fetch=originalFetch;
+      return {seen:seen.sort((a,b)=>a-b),requested,silent};
+    });
+    assert.deepEqual(localRun,{seen:[0,21,162],requested:[true,true,true],silent:true});
+    console.log('PASS: local Soyo audio only, numbered files, matching aliases and all-lines mode');
     await page.evaluate(()=>{petLines=soyoLines;window.petBag=[0];window.petTap()});
     await tick(240);
     let baseline;
