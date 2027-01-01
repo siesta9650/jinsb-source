@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "框選截圖 · Snip",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "ting",
   "section": "Utilities",
   "description": "定格畫面，框選或全螢幕截圖。可用筆畫、形狀、文字和馬賽克標註，再儲存、複製、分享或辨識文字。",

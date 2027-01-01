@@ -3,14 +3,14 @@
 const markup=(()=>{
   const canvas=$('#ink'), ctx=canvas.getContext('2d',{willReadFrequently:true});
   const history=$('#history'), palette=$('#palette');
-  const textBox=$('#textBox'), compose=$('#compose'), draft=$('#draft'), hint=$('#hint');
+  const textBox=$('#textBox'), hint=$('#hint');
   const swatches=[['紅','#ff474c'],['黃','#ffcf38'],['綠','#39d883'],['藍','#26baff'],
     ['紫','#b584ff'],['白','#ffffff'],['黑','#101217']];
-  const kinds=['square','arrow','ellipse'];
+  const kinds=['rectangle','arrow','ellipse'];
   const unit=Math.max(1,Math.min(W/innerWidth,H/innerHeight));
   const sizes={pen:4,shape:3,text:22,mosaic:12};
   const limits={pen:[1,18,1],shape:[1,14,1],text:[8,96,2],mosaic:[6,32,2]};
-  let mode='', kind='square', color=swatches[0][1], selected=-1, stroke=null, editing=null;
+  let mode='', kind='rectangle', color=swatches[0][1], selected=-1, stroke=null, editing=null;
   let items=[], undo=[], redo=[], bounds=null, thumbnail=null, pending=false, timeout, transfer;
   let previewFrame=0,painted=false;
   const grids=new Map();
@@ -194,28 +194,16 @@ const markup=(()=>{
     return contain({...t,w,h,px,lines},t.x,t.y);
   }
   function write(t,index){
-    editing={t,index};draft.value=t.value;
-    compose.hidden=false;
-    draft.focus({preventScroll:true});
-    draft.setSelectionRange(draft.value.length,draft.value.length);
+    editing=true;
+    textInput.show(t.value,value=>{
+      editing=false;
+      if(value&&value!==t.value){
+        const next=items.slice();
+        next[index]=measure({...t,value});
+        keep(next,index);
+      }else refresh();
+    });
   }
-  // A touch can synthesize a mouse press on the backdrop just after focus().
-  // Keep the first tap in the text field so the software keyboard stays up.
-  document.addEventListener('mousedown',e=>{
-    if(editing&&e.target!==draft)e.preventDefault();
-  },true);
-  function finishText(apply){
-    if(!editing)return;
-    const {t,index}=editing, value=draft.value.trim();
-    editing=null;draft.blur();compose.hidden=true;draft.value='';
-    if(apply&&value&&value!==t.value){
-      const next=items.slice();
-      next[index]=measure({...t,value});
-      keep(next,index);
-    }else refresh();
-  }
-  $('#applyText').onclick=()=>finishText(true);
-  $('#discardText').onclick=()=>finishText(false);
   $('#editText').onclick=()=>{if(selected>=0&&!stroke)write(items[selected],selected)};
   $('#deleteText').onclick=()=>{if(selected>=0&&!stroke)keep(items.filter((_,i)=>i!==selected))};
   function render(o){
@@ -241,7 +229,7 @@ const markup=(()=>{
       ctx.moveTo(0,0);ctx.lineTo(dist-head*.65,0);ctx.stroke();
       ctx.beginPath();ctx.moveTo(dist,0);ctx.lineTo(dist-head,-head*.48);
       ctx.lineTo(dist-head,head*.48);ctx.closePath();ctx.fill();ctx.restore();return;
-    }else if(o.type==='square'){
+    }else if(o.type==='rectangle'){
       ctx.rect(o.x,o.y,o.w,o.h);
     }else ctx.ellipse(o.x+o.w/2,o.y+o.h/2,o.w/2,o.h/2,0,0,Math.PI*2);
     ctx.stroke();
@@ -292,7 +280,7 @@ const markup=(()=>{
     if(!stroke||stroke.id!==e.pointerId)return;
     const {a}=stroke,p=point(e);
     p.x=clamp(p.x,sel.x,sel.x+sel.w);p.y=clamp(p.y,sel.y,sel.y+sel.h);
-    let dx=p.x-a.x,dy=p.y-a.y;
+    const dx=p.x-a.x,dy=p.y-a.y;
     if(mode==='text'){
       if(!stroke.moving)return;
       const o=items[selected];
@@ -303,11 +291,6 @@ const markup=(()=>{
     }else if(mode==='shape'&&kind==='arrow'){
       stroke.object={...a,type:'arrow',color,size:sizes.shape,dx,dy};
     }else{
-      if(mode==='shape'&&kind==='square'){
-        const side=Math.min(Math.max(Math.abs(dx),Math.abs(dy)),
-          dx<0?a.x-sel.x:sel.x+sel.w-a.x,dy<0?a.y-sel.y:sel.y+sel.h-a.y);
-        dx=dx<0?-side:side;dy=dy<0?-side:side;
-      }
       stroke.object={type:mode==='shape'?kind:'mosaic',color,size:sizes[mode],
         x:a.x+Math.min(0,dx),y:a.y+Math.min(0,dy),w:Math.abs(dx),h:Math.abs(dy)};
     }

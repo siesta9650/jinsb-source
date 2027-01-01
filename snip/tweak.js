@@ -18,6 +18,7 @@
 __TOOLBAR__
 __PHOTOS__
 __INK__
+__TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
   // keep their ordinary UIKit behavior.
   let EditorController = null;
@@ -38,6 +39,7 @@ __INK__
     if (poll) { poll(); poll = null; }
     if (!s) return;
     const restore = s.previousKey && optional(s.win, 'isKeyWindow');
+    removeTextField(s);
     s.win.setHidden_(true);
     if (s.share) s.root.dismissViewControllerAnimated_completion_(false, null);
     if (s.image) s.image.setImage_(null);
@@ -151,6 +153,7 @@ __INK__
     view.addSubview_(web);
     s.bars = makeBars(s);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
+      .replace('__INPUT__',cls('UITextView')?'native':'web')
       .replace('__TOOLS__',s.bars?'native':'web'), null);
   }
 
@@ -469,6 +472,11 @@ __INK__
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
+      const input = /^Snip:\d+:input:(.{1,8192})$/.exec(title);
+      if (input) {
+        try { textCommand(s,decodeURIComponent(input[1])); } catch (_) {}
+        return;
+      }
       if (/^Snip:\d+:ink:/.test(title)) { acceptChunk(s,title); return; }
       s.chunks = null;
       const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|save|both)(?::([\d.,-]+))?$/.exec(title);

@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "框選截圖 · Snip",
-   "version": "0.4.0",
+   "version": "0.4.1",
    "author": "ting",
    "section": "Utilities",
    "description": "定格畫面，框選或全螢幕截圖。可用筆畫、形狀、文字和馬賽克標註，再儲存、複製、分享或辨識文字。",
-   "file": "packages/com.ting.snip-0.4.0.json",
-   "sha256": "2fe7c7c28d79adcb88f9a17a6ac1210107f31744723669a39caf57024a7b393d",
+   "file": "packages/com.ting.snip-0.4.1.json",
+   "sha256": "4195165c16d628be7c1597114d64352603300fca129bcf45c16e685a291f6b8d",
    "icon": "icons/com.ting.snip.png"
   }
  ]

@@ -22,6 +22,7 @@ function receiveInk(owner, orig, controller, message) {
     if (message.name() !== 'snipInk' || !optional(message.webView(),'isEqual:',s.web)) return;
     const packet = message.body();
     if (typeof packet !== 'string' || packet.length > inkLimit) throw Error();
+    if (packet.startsWith('input:')) { textCommand(s,packet.slice(6)); return; }
     const split = packet.indexOf(':');
     if (split < 1) throw Error();
     acceptInk(s, Number(packet.slice(0,split)), packet.slice(split+1));

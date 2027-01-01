@@ -77,9 +77,14 @@ async function screen(browser,width,height,full){
   await tap('redo');assert.deepEqual(await pixel(.5,.06),[255,71,76,255]);
   await tap('shape');
   const pick=i=>page.locator('#colors button').nth(i).tap();
-  await pick(1);await tap('square');await move(.12,.14,.32,.23);
+  await pick(1);await tap('rectangle');await move(.12,.14,.32,.23);
   assert.deepEqual(await pixel(ux(.32),.19),[255,207,56,255]);
-  assert.deepEqual(await pixel(.20,uy(.14)+(X(.32)-X(.12))/r.height),[255,207,56,255]);
+  assert.deepEqual(await pixel(.20,uy(.23)),[255,207,56,255]);
+  // Drag the opposite way to create a tall, narrow rectangle independently.
+  await move(.28,.55,.21,.32);
+  assert.deepEqual(await pixel(ux(.21),.45),[255,207,56,255]);
+  assert.deepEqual(await pixel(.25,uy(.55)),[255,207,56,255]);
+  assert.equal((await pixel(.25,.45))[3],0);
   await pick(2);await tap('arrow');await move(.44,.17,.80,.30);
   assert.deepEqual(await pixel((ux(.44)+ux(.80))/2,(uy(.17)+uy(.30))/2),[57,216,131,255]);
   await pick(3);await tap('ellipse');await move(.90,.52,.47,.36);
@@ -185,7 +190,7 @@ async function screen(browser,width,height,full){
   }
   assert.deepEqual(errors,[]);
   await page.close();
-  console.log('PASS',full?'full':'region',width,height,'pen, square, arrow, ellipse, text, mosaic, history, lossless preview to all five actions');
+  console.log('PASS',full?'full':'region',width,height,'pen, free rectangles, arrow, ellipse, text, mosaic, history, lossless preview to all five actions');
 }
 (async()=>{
   const browser=useWebKit?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});

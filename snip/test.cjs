@@ -12,7 +12,8 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
                    ignoreCrop=false,snapshotKind='wrapper',rotate=false,renderer='absent',
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
-                   photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false}={}){
+                   photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
+                   textInput=false}={}){
   const s={native,open:false,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -103,7 +104,8 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     JPEGRepresentationOfImage_colorSpace_options_:(crop,space)=>encode(crop,space,'JPEG')
   });
   const alloc=methods=>({alloc:()=>methods});
-  const view={setBackgroundColor_:noop,addSubview_:noop};
+  const view=objc({setBackgroundColor_:noop,addSubview_:item=>{if(item===s.field)item.mounted=true},
+    keyboardLayoutGuide:()=>objc({layoutFrame:()=>[0,527,393,s.field?.focused?325:0]})});
   const root=objc({view:()=>view,isEqual_:v=>v===root,
     snipImage_didFinishSavingWithError_contextInfo_:noop,presentedViewController:()=>s.presented,
     dismissViewControllerAnimated_completion_:()=>{s.presented=null},
@@ -208,6 +210,29 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     WKWebViewConfiguration:alloc({init:()=>objc({userContentController:()=>controller})}),
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
+  if(textInput){
+    s.pasteReads=0;s.focusAttempts=0;
+    const board=classes.UIPasteboard.generalPasteboard();
+    board.string=()=>{s.pasteReads++;return s.clipText};
+    classes.UIPasteboard.generalPasteboard=()=>board;
+    classes.UIFont.systemFontOfSize_=n=>n;
+    classes.UITextView=alloc({initWithFrame_textContainer_:(frame,container)=>{
+      assert.equal(container,null);
+      if(textInput==='unavailable')return null;
+      const f=s.field=objc({frame:Array.from(frame),mounted:false,focused:false,
+        setFrame_:r=>f.frame=Array.from(r),setBackgroundColor_:noop,setTextColor_:noop,setFont_:noop,
+        setText_:v=>f.value=v,text:()=>f.value,setSelectedRange_:v=>f.range=Array.from(v),
+        unmarkText:()=>{if(f.composition)f.value+=f.composition;f.composition=''},
+        becomeFirstResponder:()=>{
+          assert(f.mounted&&s.visible);s.focusAttempts++;
+          return f.focused=textInput!=='denied'&&(textInput!=='late'||s.focusAttempts>1);
+        },
+        isFirstResponder:()=>f.focused,resignFirstResponder:()=>{f.focused=false;f.resigned=true},
+        removeFromSuperview:()=>{assert(f.resigned);f.mounted=false}
+      });
+      return f;
+    }});
+  }
   const photoLibrary=objc({
     legacySaveImageToCameraRoll_completionTarget_completionSelector_contextInfo_:(image,owner,reply,contextInfo)=>{
       assert.equal(reply,'snipImage:didFinishSavingWithError:contextInfo:');assert.equal(contextInfo,null);
