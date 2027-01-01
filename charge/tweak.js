@@ -1,8 +1,8 @@
 // build.cjs replaces this single marker with PNG frames and their playback order.
 (() => {
   const clip = __MYGO_CLIP__;
-  let active = false, battery = null, changedMonitoring = false;
-  let previous = null, preview = false, cancelPoll = null, lastError = '';
+  let active = false, watching = false, pending = null;
+  let previous = null, preview = false, lastError = '';
   let overlay = null, player = null, playing = false, generation = 0, deadline = 0;
 
   function number(key, fallback, low, high) {
@@ -123,48 +123,70 @@
     }
   }
 
-  function poll() {
-    if (!active) return;
-    // Timers can be suspended with the screen off.
-    if (playing && Date.now() >= deadline) stop();
+  // SpringBoard updates its own AC state on connection and battery changes.
+  // The first valid sample establishes a baseline, including on re-enable.
+  function sample(controller) {
     try {
-      if (!battery) {
-        battery = cls('UIDevice').currentDevice();
-        if (!battery.isBatteryMonitoringEnabled()) {
-          battery.setBatteryMonitoringEnabled_(true);
-          changedMonitoring = true;
-        }
-      }
-      const state = Number(battery.batteryState());
-      // Unknown readings leave the last known state intact.
-      if (state !== 1 && state !== 2 && state !== 3) return;
-      const connected = state === 2 || state === 3;
+      if (!controller || !controller.respondsToSelector_('isOnAC')) return;
+      const state = controller.isOnAC();
+      if (state !== true && state !== false && state !== 0 && state !== 1) return;
+      const connected = !!state;
       const before = previous;
       previous = connected;
-      if (before === false && connected) play();
-      if (before === true && !connected && playing) stop();
+      if (before === null || connected === before) return;
+      log('MyGO Charge: ' + (connected ? '已接上電源' : '已拔除電源'));
+      if (connected) play();
+      else if (playing) stop();
     } catch (e) { warn(e); }
+  }
+
+  function changed(controller, original) {
+    const result = original();
+    if (!active || !watching || pending) return result;
+    // Leave the system callback before touching the animation. A burst of
+    // notifications should read only the settled state. Disable invalidates it.
+    const ticket = {};
+    pending = ticket;
+    try {
+      after(0.05, () => {
+        if (!active || pending !== ticket) return;
+        pending = null;
+        if (playing && Date.now() >= deadline) stop();
+        sample(controller);
+      });
+    } catch (e) {
+      pending = null;
+      warn(e);
+    }
+    return result;
+  }
+
+  function install() {
+    const name = 'SBChargingController', event = 'connectedDevicesDidChange:';
+    try {
+      const type = cls(name);
+      if (typeof hook === 'function' && type &&
+          type.instancesRespondToSelector_(event) && type.instancesRespondToSelector_('isOnAC') &&
+          hook(name, event, changed) !== false) return true;
+    } catch (e) { warn(e); }
+    warn('無法使用系統電源事件，僅提供手動預覽。');
+    return false;
   }
 
   function enable(on) {
     on = !!on;
     if (active === on) return;
     active = on;
+    pending = null;
     previous = null;
     preview = !!pref('preview');
-    if (active) {
-      poll();
-      cancelPoll = every(0.4, poll);
-    } else {
-      if (typeof cancelPoll === 'function') cancelPoll();
-      cancelPoll = null;
-      stop();
-      if (battery && changedMonitoring) {
-        try { battery.setBatteryMonitoringEnabled_(false); } catch (e) { warn(e); }
-      }
-      changedMonitoring = false;
-      battery = null;
-    }
+    if (!active) { stop(); return; }
+    if (!watching) return;
+    try {
+      const app = cls('UIApplication').sharedApplication();
+      if (app && app.respondsToSelector_('chargingController')) sample(app.chargingController());
+      log('MyGO Charge: ' + (previous === null ? '等待首次有效電源狀態' : '已啟用電源事件監測'));
+    } catch (e) { warn(e); }
   }
 
   onPrefs(() => {
@@ -173,6 +195,7 @@
     preview = next;
     if (active) play();
   });
+  watching = install();
   onSwitch(enable);
   enable(true);
 })();
