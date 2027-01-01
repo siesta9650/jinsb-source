@@ -1,7 +1,7 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "ting",
   "section": "Home Screen",
   "description": "將 anon.zip、soyo.zip 放在 jinsb/live2d。選擇主角並預載另一位角色，點按時就有機會觸發雙人語音對話。",

@@ -6,7 +6,9 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.3.0 實驗版
+## Live2D 透明桌寵 · 0.3.1 實驗版
+
+0.3.1 的來訪者會在站位附近短距離滑動，同時淡入或淡出。單人與雙人對話都會顯示說話者的姓名。每句結束後，說話者會切回待機動作與中性表情，避免眨眼表情停留到下一輪。
 
 0.3.0 新增愛音和爽世的雙人語音對話。兩人共用一個逐字對話框，姓名牌跟著說話者切換。沿用原有 ZIP 即可。
 
@@ -16,7 +18,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.3.0 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.3.1 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
 
 1. 安裝並啟用「Live2D 透明桌寵」。找不到模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
@@ -38,7 +40,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 先載入主角，接著背景預載來訪者。上方顯示「已就緒」後，點按有 30% 機率觸發。可把「雙人對話機率 %」調到 100 測試，設為 0 可暫停觸發。想省記憶體可關閉來訪者的預載。預載中或另一個 ZIP 缺失時，點按仍有單人互動。
 
-來訪者從空間較大的一側滑入，必要時主角會讓位，兩人等比例縮小。兩句台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者滑出，主角回到原位。雙人對話期間，兩人及進場範圍內的主畫面圖示可能暫時無法點按。
+來訪者站在空間較大的一側，滑動距離為站位寬度的 16%，最多 28 點。必要時主角會讓位，兩人等比例縮小。兩句台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者淡出，主角回到原位。進出場共用固定大小的畫布，觸控範圍維持在主角原本的位置。
 
 六篇演出後故事沿用台詞庫裡的字幕與語音連結。[愛音 & 爽世 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10129/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10130/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10131/) ／ [爽世 & 愛音 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10152/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10153/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10154/)
 

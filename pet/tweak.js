@@ -7,7 +7,7 @@
   let enabled = false, timer = null, web = null, host = null, shown = false;
   let contentKey = '', lastFrame = '', reported = '', snoozeUntil = 0, nextCheck = 0;
   let pendingUntil = 0, lastTuning = '', failedKey = '', failure = '';
-  let stopFeed=null, pendingGuest=null, stopRoom=null, enlarged=false, room=null;
+  let stopFeed=null, pendingGuest=null, touchView=null;
   const bounded = (key, def, lo, hi) => {
     const raw = pref(key) ?? def; const v = Number(raw) || parseInt(String(raw).replace(/[^0-9]/g,''),10);
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
@@ -42,7 +42,7 @@
     }
     return null;
   }
-  function position(parent) {
+  function position(parent,duo) {
     const [left, top, w, h] = parent.bounds();
     const edges = safeCall(parent,'safeAreaInsets');
     const [t,l,b,r] = Array.isArray(edges) && edges.length === 4 ? edges : [0,0,0,0];
@@ -52,12 +52,13 @@
     const frame = [left+l+(usableW-width)*bounded('x',96,0,100)/100,
                    top+t+(usableH-height)*bounded('y',84,0,100)/100,width,height].map(Math.round);
     const minX=Math.round(left+l),maxX=Math.round(left+l+usableW);
-    const [x,y,px,py]=frame;
+    const [x,,px,py]=frame;
     const fromLeft=x-minX>=maxX-x-px;
-    // Cover the entry edge and the home frame without crossing either inset.
-    const span=Math.min(maxX-minX,Math.max(2*px,fromLeft?x+px-minX:maxX-x));
-    const origin=fromLeft?minX:maxX-span;
-    return {frame,wide:[origin,y,span,py],space:{fromLeft,home:x-origin,width:px,span}};
+    // One fixed viewport for both modes. The parent only accepts touches
+    // over the resident, even while its child draws beyond that rectangle.
+    const span=duo?Math.min(maxX-minX,2*px):px;
+    const origin=duo?Math.max(minX,Math.min(maxX-span,fromLeft?x-px:x)):x;
+    return {frame,stage:[origin-x,0,span,py],space:{fromLeft,home:x-origin,width:px,span}};
   }
   function target(){
     const soyo=pref('sourceMode')==='長崎爽世';
@@ -166,7 +167,6 @@
           cancelFeed();
           web.evaluateJavaScript_completionHandler_('window.'+name+'Done && window.'+name+'Done()', null);
           report(guest?'guest-sent':'zip-sent');
-          if(guest) stopRoom=every(0.15,syncRoom);
           return;
         }
         const chunk = payload.slice(offset, offset + 262144);
@@ -185,27 +185,9 @@
     report('guest-skip '+String(e.message||e).slice(0,100));
     web.evaluateJavaScript_completionHandler_('window.petGuestFailed && window.petGuestFailed()',null);
   }
-  function resetRoom(){
-    if(stopRoom) stopRoom();
-    stopRoom=null;
-    pendingGuest=null;
-    if(enlarged && web && room) web.setFrame_(room.frame);
-    enlarged=false;
-  }
-  function syncRoom(){
-    if(!web || !shown || !room) return;
-    const title=safeCall(web,'title');
-    if(!title) return;
-    if(title==='Pet:guest-error'){resetRoom();return}
-    const expand=title==='Pet:duo';
-    if(enlarged!==expand){
-      web.setFrame_(expand?room.wide:room.frame);
-      enlarged=expand;
-    }
-  }
   function visibility(flag) {
     if (!web) return;
-    if (shown !== flag) web.setHidden_(!flag);
+    if (shown !== flag) touchView.setHidden_(!flag);
     shown = flag;
     try { web.evaluateJavaScript_completionHandler_(flag ?
       'window.petVisible && window.petVisible(true)' : 'window.petVisible && window.petVisible(false)', null); }
@@ -213,10 +195,9 @@
   }
   function hide() {
     if (shown) visibility(false);
-    if(enlarged){web.setFrame_(room.frame);enlarged=false}
   }
   function release() {
-    resetRoom();
+    pendingGuest=null;
     cancelFeed();
     if (web) {
       try { visibility(false); } catch (_) {}
@@ -224,20 +205,24 @@
       try { web.removeFromSuperview(); } catch (_) {}
       try { web.loadHTMLString_baseURL_('<title>Stopped</title>', null); } catch (_) {}
     }
-    web = host = null;
+    if(touchView) touchView.removeFromSuperview();
+    web = touchView = host = null;
     lastFrame = contentKey = lastTuning = '';
     shown = false;
   }
-  function create(frame) {
+  function create(frame,stage) {
     const wk = cls('WKWebView'), cfg = cls('WKWebViewConfiguration');
     if (!wk || !cfg) throw Error('目前無可用的 WKWebView');
     const conf = cfg.alloc().init();
     const store = cls('WKWebsiteDataStore');
     if (store) conf.setWebsiteDataStore_(store.nonPersistentDataStore());
-    const v = wk.alloc().initWithFrame_configuration_(frame, conf);
+    const v = wk.alloc().initWithFrame_configuration_(stage, conf);
     if (!v) throw Error('無法建立 WebKit 視圖');
     const clear = cls('UIColor').clearColor();
-    v.setHidden_(true);
+    touchView=cls('UIView').alloc().initWithFrame_(frame);
+    touchView.setBackgroundColor_(clear);
+    touchView.setClipsToBounds_(false);
+    touchView.setHidden_(true);
     v.setUserInteractionEnabled_(true);
     v.setAccessibilityElementsHidden_(true);
     v.setOpaque_(false);
@@ -247,7 +232,8 @@
     scroll.setBackgroundColor_(clear);
     scroll.setScrollEnabled_(false);
     scroll.setBounces_(false);
-    whenGone(v,'setHidden:',1);
+    touchView.addSubview_(v);
+    whenGone(touchView,'setHidden:',1);
     return v;
   }
   function update(starting = false) {
@@ -258,25 +244,25 @@
         const candidate = findHost();
         if (!candidate) { hide(); report('等待主畫面'); return; }
         host = candidate;
-        if (web) web.removeFromSuperview();
+        if (touchView) touchView.removeFromSuperview();
         lastFrame = '';
       }
       if (Date.now() < pendingUntil) return;
       const settings=target();
       const {fps,zoom,focus,volume,chance,...source} = settings;
       const key = JSON.stringify(source);
-      room=position(host);
-      const {frame,space}=room;
+      const {frame,stage,space}=position(host,!!settings.guest);
       const tuning = JSON.stringify({fps,zoom,focus,volume,chance,space});
       const changed = contentKey !== key;
-      if(changed) resetRoom();
-      if (!web) web = create(frame);
-      if (frame.join('/')!==lastFrame) {
-        enlarged=false;
-        web.setFrame_(frame);
-        lastFrame=frame.join('/');
+      if(changed) pendingGuest=null;
+      const geometry=frame.concat(stage).join('/');
+      if (!web) web = create(frame,stage);
+      else if (geometry!==lastFrame) {
+        touchView.setFrame_(frame);
+        web.setFrame_(stage);
       }
-      if (!web.superview()) host.addSubview_(web);
+      lastFrame=geometry;
+      if (!touchView.superview()) host.addSubview_(touchView);
       if (starting === true && settings.file) {
         report(version + ' · ZIP queued');
         return;
@@ -291,7 +277,7 @@
           failedKey = key;
           failure = String(e.message || 'zip-load').slice(0,100);
           report('回到預覽小貓 · ' + failure);
-          web.loadHTMLString_baseURL_(html({watch:true,loadProblem:true,soyo:settings.soyo}), null);
+          web.loadHTMLString_baseURL_(html({watch:true,loadProblem:true,soyo:settings.soyo,space}), null);
         }
         contentKey = key;
         lastTuning = tuning;

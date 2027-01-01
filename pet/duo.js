@@ -48,9 +48,15 @@ window.petGuestDone=async function(){
     });
     if(guestState!=='loading' || !(model.width>0 && model.height>0)) throw Error('guest');
     if(!options.soyo) indexSoyoVoices(bundle.map);
-    const guest={model,w:model.width,h:model.height};
-    app.stage.addChild(model);
-    place(guest,-2*innerWidth,innerWidth,innerHeight);
+    // Cubism draws directly through WebGL and ignores Sprite.alpha. Fade
+    // the composited guest so its overlapping parts remain opaque together.
+    const fade=new PIXI.filters.AlphaFilter(0);
+    fade.resolution=app.renderer.resolution;
+    model.filters=[fade];
+    model.filterArea=app.screen;
+    const guest={model,w:model.width,h:model.height,fade};
+    app.stage.addChildAt(model,0);
+    place(guest,0,options.space.width,innerHeight);
     model.update(16);
     app.render();
     model.visible=false;
@@ -73,14 +79,12 @@ function place(actor,x,w,h){
 function layoutActors(){
   if(!homeActor) return;
   const r=options.space;
-  if(!r || Math.abs(innerWidth-r.span)>2 || (!scene && !visitor)){
-    place(homeActor,0,innerWidth,innerHeight);
-    if(visitor) visitor.model.visible=false;
-    return;
-  }
-  if(!scene || scene.phase==='waiting'){
-    place(homeActor,r.home,r.width,innerHeight);
-    if(visitor) visitor.model.visible=false;
+  if(!r || !scene){
+    place(homeActor,r?.home??0,r?.width??innerWidth,innerHeight);
+    if(visitor){
+      visitor.model.visible=false;
+      visitor.fade.alpha=0;
+    }
     return;
   }
   const p=scene.progress;
@@ -88,17 +92,18 @@ function layoutActors(){
   const h=innerHeight*w/r.width;
   const left=Math.max(0,Math.min(innerWidth-2*w,r.home-(r.fromLeft?w:0)));
   const target=left+(r.fromLeft?w:0);
-  const entry=r.fromLeft?-w:innerWidth;
   const end=left+(r.fromLeft?0:w);
+  const travel=Math.min(28,w*.16)*(r.fromLeft?-1:1);
   const mainW=r.width+(w-r.width)*p;
   place(homeActor,r.home+(target-r.home)*p,mainW,innerHeight*mainW/r.width);
-  place(visitor,entry+(end-entry)*p,w,h);
-  visitor.model.visible=true;
+  place(visitor,end+travel*(1-p),w,h);
+  visitor.fade.alpha=p;
+  visitor.model.visible=p>0;
   scene.box={left,w,h};
 }
 function tryScene(){
   if(!visitor || !running || document.hidden || !options.space ||
-      Math.abs(innerWidth-options.space.width)>2 || !(Math.random()*100<options.chance)) return false;
+      Math.abs(innerWidth-options.space.span)>2 || !(Math.random()*100<options.chance)) return false;
   const choices=scenes.filter(s=>s.id!==previousScene);
   const story=choices[Math.floor(Math.random()*choices.length)] || scenes[0];
   bubble.hidden=true;
@@ -106,7 +111,7 @@ function tryScene(){
   bubble.removeAttribute('style');
   textBox.removeAttribute('style');
   document.getElementById('guestNote').hidden=true;
-  scene={story,phase:'waiting',progress:0,elapsed:0};
+  scene={story,phase:'enter',progress:0,elapsed:0};
   // Begin Web Audio within the touch gesture, before the slide animation.
   try{
     if(!window.petCtx || window.petCtx.state==='closed')
@@ -118,22 +123,12 @@ function tryScene(){
 }
 function updateScene(dt){
   const s=scene;
-  if(s.phase==='waiting'){
-    s.elapsed+=dt;
-    if(Math.abs(innerWidth-options.space.span)>2){
-      if(s.elapsed>2000){
-        closeScene();
-        showLine(nextLine(),avatar,null);
-      }
-      return;
-    }
-    s.phase='enter';s.elapsed=0;
-  }
   visitor.model.update(dt);
   if(s.phase==='talk') return;
   const enter=s.phase==='enter';
-  const t=Math.min(1,(s.elapsed+=dt)/(enter?520:420));
-  s.progress=enter?1-(1-t)**3:1-t*t*t;
+  const t=Math.min(1,(s.elapsed+=dt)/(enter?440:360));
+  const eased=t*t*(3-2*t);
+  s.progress=enter?eased:1-eased;
   layoutActors();
   if(t===1){
     if(enter){
@@ -154,9 +149,7 @@ function sayTurn(index){
   const turn=scene.story.turns[index],isGuest=turn.soyo!==options.soyo;
   scene.index=index;
   layer.classList.add('duo');
-  layer.classList.toggle('soyo',turn.soyo);
   layer.classList.toggle('right',isGuest!==options.space.fromLeft);
-  speaker.textContent=turn.soyo?'長崎爽世':'千早愛音';
   showLine((turn.soyo?soyoLines:anonLines)[turn.index],isGuest?visitor.model:avatar,turn);
 }
 function advanceScene(line){
@@ -176,6 +169,8 @@ function closeScene(){
   layer.classList.remove('duo','soyo','right');
   layer.style.transform='';
   speaker.textContent='';
+  // A hidden guest stops ticking, so don't freeze halfway through a fade.
+  restActor(visitor.model,true);
   visitor.model.visible=false;
   layoutActors();
   document.title='Pet:duo-ready';

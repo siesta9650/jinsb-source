@@ -60,6 +60,8 @@ const simulate=require('./test.cjs');
     assert.deepEqual(await page.evaluate(()=>resumes),['touch:pointerup']);
     assert.equal(await page.evaluate(()=>sources.length),1);
     assert.equal(await count(),1);
+    assert.equal(await page.locator('#speaker').textContent(),'千早愛音');
+    assert(await page.locator('#speaker').isVisible());
     assert.equal(await page.title(),'Pet:guide');
     await tick(400);
     assert(await count()>1 && await count()<30);
@@ -149,6 +151,8 @@ const simulate=require('./test.cjs');
     console.log('PASS: numbered Soyo files take precedence, other lines retain their URLs');
     await page.evaluate(()=>{petLines=soyoLines;window.petBag=[0];window.petTap()});
     await tick(240);
+    assert.equal(await page.locator('#speaker').textContent(),'長崎爽世');
+    assert(await page.locator('#speaker').isVisible());
     let baseline;
     for(const percent of [15,36,80]){
       stub.prefs.size=percent;stub.apply();
@@ -203,10 +207,19 @@ const simulate=require('./test.cjs');
     await page.mouse.click(60,70);
     assert(await page.evaluate(()=>sources.length===beforeResume+1));
     console.log('PASS: stalled resume falls back on the same line without duplicate playback');
-    // Use the same player and a simulated native resize. Keep the actual
-    // two-turn scripts and bubble DOM, but never contact a media server.
+    // Use one fixed viewport for all six duets. The mock motion manager
+    // models the expression restored at motionFinish in the Cubism bridge.
+    await page.setViewportSize({...size(),width:size().width*2});
     await page.evaluate(()=>{
-      const actor=()=>({model:{scale:{set(){}},motion(){},expression(){},update(){}},w:140,h:187});
+      const actor=()=>{
+        const face={defaultExpression:'neutral',currentExpression:'neutral',
+          resetExpression(){this.active=this.defaultExpression},stopAllExpressions(){this.active=null}};
+        const manager={groups:{idle:'idle01'},definitions:{idle01:[{}]},state:{},
+          expressionManager:face,stopAllMotions(){this.state.currentGroup=null}};
+        return {model:{scale:{set(){}},internalModel:{motionManager:manager},
+          async motion(group){manager.state.currentGroup=group},
+          expression(group){face.currentExpression=face.active=group},update(){}},w:140,h:187,fade:{alpha:0}};
+      };
       homeActor=actor();avatar=homeActor.model;
       visitor=actor();visitor.model.visible=false;
       options.watch=false;options.chance=0;
@@ -224,15 +237,18 @@ const simulate=require('./test.cjs');
     for(const [i,id] of [10129,10130,10131,10152,10153,10154].entries()){
       const left=i<3;
       await page.evaluate(({i,left})=>{
-        options.space={width:innerWidth,span:innerWidth*2,home:left?innerWidth:0,fromLeft:left};
+        options.space={width:innerWidth/2,span:innerWidth,home:left?innerWidth/2:0,fromLeft:left};
         scenes.splice(0,scenes.length,available[i]);
         window.petTap();
       },{i,left});
       assert.equal(await page.title(),'Pet:duo');
-      await page.setViewportSize({...size(),width:size().width*2});
-      await page.evaluate(()=>updateScene(100));
-      assert(await page.evaluate(()=>scene.phase==='enter' && visitor.model.visible &&
-        (options.space.fromLeft?visitor.model.x<0:visitor.model.x>innerWidth/2)));
+      const early=await page.evaluate(()=>{
+        updateScene(100);
+        const offset=visitor.model.x-(options.space.fromLeft?0:innerWidth/2);
+        return {offset,opacity:visitor.fade.alpha,visible:visitor.model.visible};
+      });
+      assert(early.visible && early.opacity>0 && early.opacity<.5);
+      assert(Math.abs(early.offset)<24 && (left?early.offset<0:early.offset>0));
       await page.evaluate(()=>updateScene(500));
       await tick(4500);
       const name=()=>page.locator('#speaker').textContent();
@@ -248,10 +264,15 @@ const simulate=require('./test.cjs');
       assert.equal(await page.locator('#bubble').count(),1);
       await page.evaluate(()=>current.source.onended());
       await tick(5000);
-      assert(await page.evaluate(()=>scene.phase==='exit' && !current));
+      assert(await page.evaluate(()=>scene.phase==='exit' && !current && visitor.fade.alpha===1));
+      await page.evaluate(()=>updateScene(180));
+      assert(await page.evaluate(()=>visitor.fade.alpha===.5 && visitor.model.visible));
       await page.evaluate(()=>updateScene(500));
-      assert(await page.evaluate(()=>!scene && bubble.hidden && !visitor.model.visible));
-      await page.setViewportSize(size());
+      assert(await page.evaluate(()=>!scene && bubble.hidden && !visitor.model.visible && visitor.fade.alpha===0));
+      assert(await page.evaluate(()=>[homeActor,visitor].every(a=>{
+        const m=a.model.internalModel.motionManager;
+        return m.expressionManager.currentExpression==='neutral' && m.state.currentGroup==='idle01';
+      })));
       const pair=await page.evaluate(()=>urls.splice(0));
       assert.equal(pair.length,2);
       assert(pair[0].endsWith('_Call_0'+(i%3+1)+'.mp3'));

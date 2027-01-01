@@ -54,7 +54,8 @@ function fitDialogue(){
   // Measure on the default 140 × 187 stage. A single scale includes text,
   // padding, borders and ornaments, even at the smallest size setting.
   const h=layer.clientHeight, w=layer.clientWidth;
-  layer.style.transform='scale('+Math.min(innerWidth/w,innerHeight/h)+')';
+  const r=homeSpace();
+  layer.style.transform='translateX('+r.home+'px) scale('+Math.min(r.width/w,innerHeight/h)+')';
   const topLimit=Math.ceil(h*.52);
   const maxHeight=h-topLimit-5;
   for(let size=13;size>=10;size--){
@@ -93,11 +94,31 @@ function releaseVoice(line){
     line.localURL=null;
   }
 }
+function restActor(actor,hidden=false){
+  const motions=actor?.internalModel?.motionManager;
+  if(!motions) return;
+  const face=motions.expressionManager;
+  if(face){
+    // resetExpression alone is temporary: motionFinish restores currentExpression.
+    // Also invalidate a pending expression load from the previous line.
+    face.reserveExpressionIndex=-1;
+    face.currentExpression=face.defaultExpression;
+    if(hidden) face.stopAllExpressions();
+    else face.resetExpression();
+  }
+  const idle=motions.groups?.idle;
+  if(hidden) motions.stopAllMotions();
+  if(idle && motions.definitions?.[idle]?.length &&
+      (motions.state.currentGroup!==idle || motions.state.reservedGroup)){
+    actor.motion(idle,0,3).catch(()=>{});
+  }
+}
 function retire(line){
   if(!line || current!==line) return;
   current=null;
   for(const timer of [line.type,line.hold,line.fade]) clearTimeout(timer);
   releaseVoice(line);
+  restActor(line.actor);
 }
 function finishIfReady(line){
   if(current!==line || !line.spoken || !line.typed || line.hold) return;
@@ -212,6 +233,9 @@ window.petTap=function(){
   showLine(nextLine(),avatar,null);
 };
 function showLine([text,url,mood],actor,turn){
+  const soyo=turn?turn.soyo:petLines===soyoLines;
+  layer.classList.toggle('soyo',soyo);
+  speaker.textContent=soyo?'長崎爽世':'千早愛音';
   const groups=turn?[turn.motion]:tapMotions.filter(k=>k.startsWith(mood||'smile'));
   if(groups.length){
     const group=groups[Math.floor(Math.random()*groups.length)];
@@ -219,7 +243,7 @@ function showLine([text,url,mood],actor,turn){
     try { actor.expression(group); } catch(_) {}
   }
   const chars=segmenter?Array.from(segmenter.segment(text),x=>x.segment):Array.from(text);
-  const line=current={chars,index:0,turn,abort:new AbortController()};
+  const line=current={chars,index:0,turn,actor,abort:new AbortController()};
   // Lay out the complete sentence once so line breaks stay fixed while typing.
   textBox.replaceChildren(...chars.map(ch=>{
     const span=document.createElement('span');

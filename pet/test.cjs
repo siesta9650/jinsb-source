@@ -27,17 +27,24 @@ function simulate(opts={}) {
   const shared=func=>wrap(()=>wrap(func));
   const host=Object.assign(wrap(()=>[45,0,34,0]),{
     window:()=>({isHidden:()=>state.windowHidden,alpha:()=>1}),isHidden:()=>false,alpha:()=>1,
-    bounds:()=>state.screen,addSubview_:v=>{assert.equal(v,web);state.attached=true}
+    bounds:()=>state.screen,addSubview_:v=>{assert.equal(v,touchView);state.attached=true}
   });
-  const web=Object.assign(wrap(()=>state.title||'Pet:guide'),{
+  const touchView={
     setFrame_:frame=>state.rect=Array.from(frame),setHidden_:v=>state.hidden=v,
+    setBackgroundColor_(){},setClipsToBounds_:v=>state.clipped=v,
+    addSubview_:v=>assert.equal(v,web),
+    superview:()=>state.attached?host:null,removeFromSuperview:()=>state.attached=false
+  };
+  state.stageChanges=0;
+  const web=Object.assign(wrap(()=>state.title||'Pet:guide'),{
+    setFrame_(frame){state.stageChanges++;state.stage=Array.from(frame)},
     setOpaque_:v=>state.opaque=v,setUserInteractionEnabled_:v=>state.events=v,
     setUnderPageBackgroundColor_:v=>state.under=v,setBackgroundColor_:v=>state.bg=v,
     setAccessibilityElementsHidden_:v=>state.a11yHidden=v,
     scrollView:()=>({setBounces_(){},setScrollEnabled_(){},setBackgroundColor_(){}}),
     loadHTMLString_baseURL_(text){state.maxText=Math.max(state.maxText,text.length);state.loads.push(text);},
     stopLoading(){},
-    removeFromSuperview:()=>state.attached=false, superview:()=>state.attached?host:null,
+    removeFromSuperview(){},
     evaluateJavaScript_completionHandler_:q=>state.activity.push(q)
   });
   const classes={
@@ -73,7 +80,8 @@ function simulate(opts={}) {
     UIApplication:shared(()=>state.app?{}:null),UIColor:{clearColor:()=>0},
     WKWebViewConfiguration:{alloc:()=>({init:()=>({setWebsiteDataStore_(){}})})},
     WKWebsiteDataStore:{nonPersistentDataStore:()=>({})},
-    WKWebView:opts.noWebkit?null:{alloc:()=>({initWithFrame_configuration_:()=>web})}
+    UIView:{alloc:()=>({initWithFrame_:frame=>{touchView.setFrame_(frame);return touchView}})},
+    WKWebView:opts.noWebkit?null:{alloc:()=>({initWithFrame_configuration_:frame=>{web.setFrame_(frame);return web}})}
   };
   vm.runInNewContext(pkg.script,{
     __send:(s,m)=>{
@@ -87,7 +95,7 @@ function simulate(opts={}) {
     onSwitch:fn=>state.toggle=fn,onPrefs:fn=>state.edit=fn,Date:{now:()=>state.time},
     every:(sec,fn)=>{
       if(sec===0.1){assert(!state.feed);state.feed=fn;return ()=>{state.feed=null}}
-      if(sec===0.15){assert(!state.checkRoom);state.checkRoom=fn;return ()=>{state.checkRoom=null}}
+
       assert(!state.tick);state.tick=()=>{state.time+=sec*1000; fn()};return ()=>{state.tick=null}
     }
   },{timeout:1000});
@@ -118,17 +126,20 @@ function test(){
     assert(pair.loads.at(-1).includes('"guest":{"file":"'+(soyo?'anon':'soyo')+'.zip","slot":'+(soyo?15:1)+'}'));
     pair.title='Pet:cubism-2';pair.tick();pair.finish(true);
     assert(pair.readPath.endsWith(soyo?'/anon.zip':'/soyo.zip'));
-    const small=pair.rect;
-    pair.title='Pet:duo';pair.checkRoom();
-    assert.deepEqual(pair.rect,[0,small[1],390,small[3]]);
-    pair.title='Pet:duo-ready';pair.checkRoom();
+    const small=pair.rect,changes=pair.stageChanges;
+    assert.equal(pair.clipped,false);
+    assert.deepEqual(pair.stage,[soyo?0:-small[2],0,2*small[2],small[3]]);
+    pair.title='Pet:duo';pair.tick();
+    assert.deepEqual(pair.rect,small);
+    pair.title='Pet:duo-ready';pair.tick();
+    assert.equal(pair.stageChanges,changes);
     assert.deepEqual(pair.rect,small);
     pair.prefs.duoChance=0;pair.apply();
     assert.equal(pair.opens,2);
     assert(pair.activity.some(x=>x.includes('"chance":0,')));
-    pair.title='Pet:duo';pair.checkRoom();pair.locked=true;pair.tick();
+    pair.title='Pet:duo';pair.tick();pair.locked=true;pair.tick();
     assert.deepEqual(pair.rect,small);
-    pair.toggle(false);assert(!pair.checkRoom && !pair.feed);
+    pair.toggle(false);assert(!pair.feed && !pair.attached);
   }
   const solo=simulate({names:['anon.zip']});
   solo.tick();solo.finish();solo.title='Pet:cubism-2';solo.tick();
