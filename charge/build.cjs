@@ -1,4 +1,4 @@
-// Run with Node 22 and sharp 0.35.5. Only our package and the feed description change.
+// Run with Node 22 and sharp 0.35.5. Update only the charging package.
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -53,8 +53,7 @@ async function build() {
   const i = feed.packages.findIndex(p => p.id === pkg.id);
   if (i === -1) feed.packages.push(pkg);
   else feed.packages[i] = pkg;
-  feed.description = 'MyGO!!!!! × Ave Mujica 像素時鐘與 MyGO!!!!! 充電動畫';
-  const json = JSON.stringify(feed, null, 2) + '\n';
+  const json = JSON.stringify(feed, null, 1);
   fs.writeFileSync(file, json, 'utf8');
   console.log({ frames: clip.order.length, images: clip.png.length, time: clip.seconds,
     feedBytes: Buffer.byteLength(json), packages: feed.packages.map(p => p.id) });

@@ -1,10 +1,10 @@
 {
   "id": "com.ting.mygocharge",
   "name": "MyGO!!!!! 充電動畫",
-  "version": "1.0",
+  "version": "1.1",
   "author": "ting",
   "section": "Charging",
-  "description": "接上電源時播放一次透明的 MyGO!!!!! 手寫標誌，拔掉電源即停止。原速 2.8 秒，可獨立啟用。讓 jinsb 留在背景，熄屏時可能延至亮屏才顯示。",
+  "description": "接上電源時播放一次 MyGO!!!!! 手寫標誌動畫，拔掉電源即停止。1.1 版改用系統電源事件，不再定時讀取電池狀態。若系統不支援電源事件，仍可手動預覽。",
   "prefs": [
     { "key": "preview", "kind": "switch", "title": "預覽一次（每次切換皆播放）", "default": false },
     { "key": "width", "kind": "slider", "title": "動畫寬度 %", "default": 70, "min": 30, "max": 100, "step": 5 },
