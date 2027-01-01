@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "框選截圖 · Snip",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "ting",
   "section": "Utilities",
   "description": "實驗版。側邊鍵＋音量加先框選，點複製或儲存／分享才擷取畫面。iOS 仍可能保留完整截圖。",

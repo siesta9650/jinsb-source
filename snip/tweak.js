@@ -118,39 +118,81 @@
     return rect.length === 4 && rect.every(Number.isInteger) && x >= 0 && y >= 0 &&
       w > 0 && h > 0 && x+w <= size[0] && y+h <= size[1];
   }
-  function imageSource(input) {
-    // UIImage may be backed by CIImage, CGImage or decoded only for display.
-    const ci = cls('CIImage');
+  // Read only the image delivered by this screenshot request. On recent iOS
+  // versions it can have an SDR/HDR surface but neither a CGImage nor a CIImage.
+  function optional(obj, selector, ...args) {
+    try {
+      if (obj && obj.respondsToSelector_(selector)) return obj.call(selector, ...args);
+    } catch (_) { /* Another image representation may still work. */ }
+    return null;
+  }
+  function imageSource(input, live) {
+    const ci = cls('CIImage'), ui = cls('UIImage');
     if (!ci || !input) return null;
-    let source = input.respondsToSelector_('CIImage') && input.CIImage();
-    if (!source) source = ci.alloc().initWithImage_(input);
-    if (!source && input.respondsToSelector_('CGImage')) {
-      const pixels = input.CGImage();
-      if (pixels) source = ci.imageWithCGImage_(pixels);
+    function oriented(source, image, kind) {
+      if (!source) return null;
+      const orientation = [1,3,8,6,2,4,5,7][Number(image.imageOrientation())];
+      if (orientation && orientation !== 1) source = source.imageByApplyingOrientation_(orientation);
+      return source ? {source, kind} : null;
     }
-    if (!source && input.respondsToSelector_('imageByPreparingForDisplay')) {
-      const decoded = input.imageByPreparingForDisplay();
-      if (decoded) {
-        source = ci.alloc().initWithImage_(decoded);
-        input = decoded;
+    function standard(image, kind) {
+      if (!image) return null;
+      let source = optional(image, 'CIImage');
+      if (!source) {
+        const pixels = optional(image, 'CGImage');
+        if (pixels) source = optional(ci, 'imageWithCGImage:', pixels);
+      }
+      if (!source) {
+        try { source = ci.alloc().initWithImage_(image); } catch (_) { return null; }
+      }
+      return oriented(source, image, kind);
+    }
+    const regular = standard(input, 'UIImage');
+    if (regular) return regular;
+    if (live) {
+      const backed = standard(optional(input, 'ss_CGImageBacked'), 'SS-CG');
+      if (backed) return backed;
+      // Prefer the SDR rendition for an 8-bit PNG. Keep the original UIImage
+      // alive until Core Image has finished rendering its borrowed surface.
+      const cg = optional(input, 'ss_sdrSurfaceCGImage');
+      const sdr = cg && optional(ci, 'imageWithCGImage:', cg);
+      if (sdr) return oriented(sdr, input, 'SS-SDR-CG');
+      const surface = optional(input, 'sdrSurface') || optional(input, 'ioSurface');
+      const pixels = surface && optional(ci, 'imageWithIOSurface:', surface);
+      if (pixels) return oriented(pixels, input, 'SS-SDR');
+      const snapshot = optional(input, 'ss_imageSurfaceFromImage');
+      const flat = snapshot && optional(ui, 'ss_cgImageBackedImageFromImageSurface:', snapshot);
+      const converted = standard(flat, 'SS-surface');
+      if (converted) return converted;
+      const data = optional(input, 'ss_pngDataWithImageDescription:', null);
+      if (data && data.length()) {
+        const decoded = standard(ui.imageWithData_scale_(data, 1), 'SS-PNG');
+        if (decoded) return decoded;
       }
     }
-    if (!source) return null;
-    const orientation = [1,3,8,6,2,4,5,7][Number(input.imageOrientation())];
-    return orientation && orientation !== 1 ? source.imageByApplyingOrientation_(orientation) : source;
+    return standard(optional(input, 'imageByPreparingForDisplay'), 'display');
   }
   function render(input, job) {
-    const source = imageSource(input);
-    if (!source) throw Error('無法解碼截圖');
+    const decoded = imageSource(input, job.live);
+    if (!decoded) {
+      const selectors = ['ss_CGImageBacked','ss_sdrSurfaceCGImage','sdrSurface','ioSurface',
+        'ss_imageSurfaceFromImage','ss_pngDataWithImageDescription:'];
+      const support = selectors.map(key => Number(!!input.respondsToSelector_(key))).join('');
+      throw Error('無法解碼截圖 · 可用介面 ' + support);
+    }
+    const {source, kind} = decoded;
     const [ox,oy,w,h] = source.extent(), [sw,sh] = job.size;
-    if (![ox,oy,w,h].every(Number.isFinite) || w <= 0 || h <= 0 ||
+    if (![ox,oy,w,h].every(Number.isFinite) || w <= 0 || h <= 0 || w*h > 16000000 ||
         Math.abs(w*sh - h*sw) > Math.max(w,h,sw,sh)) throw Error('截圖方向或比例已變更');
     // Map both edges, not just the width, so display zoom and rounding stay aligned.
     const [x,y,rw,rh] = job.rect;
     const left = Math.round(x*w/sw), top = Math.round(y*h/sh);
     const right = Math.round((x+rw)*w/sw), bottom = Math.round((y+rh)*h/sh);
-    if (left >= right || top >= bottom) throw Error('選取範圍太小');
-    let crop = source.imageByCroppingToRect_([ox+left,oy+h-bottom,right-left,bottom-top]);
+    const width = right-left, height = bottom-top;
+    if (width <= 0 || height <= 0 || (width === w && height === h && (rw !== sw || rh !== sh))) {
+      throw Error('選取範圍無法對應到截圖');
+    }
+    let crop = source.imageByCroppingToRect_([ox+left,oy+h-bottom,width,height]);
     if (!crop) throw Error('無法裁切影像');
     if (crop.respondsToSelector_('imageBySettingProperties:')) crop = crop.imageBySettingProperties_({});
     let space = source.colorSpace();
@@ -160,8 +202,14 @@
     const rgba8 = 24; // kCIFormatRGBA8
     const png = context.PNGRepresentationOfImage_format_colorSpace_options_(crop, rgba8, space, {});
     if (!png || !png.length()) throw Error('無法輸出 PNG');
+    // Verify the encoded bytes, so every destination receives the same crop.
     const image = cls('UIImage').imageWithData_scale_(png, Number(input.scale()) || 1);
     if (!image) throw Error('無法建立選區影像');
+    const scale = Number(image.scale()), size = image.size();
+    if (Math.round(size[0]*scale) !== width || Math.round(size[1]*scale) !== height) {
+      throw Error('輸出尺寸與選區不符');
+    }
+    log('Snip · ' + kind + ' ' + job.action + ' ' + w + '×' + h + ' → ' + width + '×' + height);
     return {png, image};
   }
   function finish(job, result) {
@@ -193,7 +241,7 @@
       s.web.evaluateJavaScript_completionHandler_('window.resumeEditor("請重新框選")', null);
       return;
     }
-    const job = {action, rect, size:s.size, frame:s.frame, phase:'hide'};
+    const job = {action, rect, size:s.size, frame:s.frame, live:!!s.button, phase:'hide'};
     close();
     if (s.input) {
       finish(job, render(s.input, job));
@@ -270,6 +318,36 @@
       try { edit(button, null); } catch (_) { fail('無法開啟即時框選'); }
     });
   }
+  // iOS can pass the original UIImage separately from the preview. Associate
+  // only the exact environment returned for our request, never the next save.
+  const recent = new Set();
+  function track(environment, image) {
+    if (!environment) return;
+    const entry = {environment, image};
+    recent.add(entry);
+    after(5, () => recent.delete(entry));
+  }
+  function matching(environment) {
+    if (!environment || !recent.size) return null;
+    for (const entry of recent) {
+      if (entry.environment === environment || optional(entry.environment, 'isEqual:', environment)) return entry;
+    }
+    return null;
+  }
+  function sending(self, orig, environment, image) {
+    const entry = matching(environment);
+    if (!entry || !optional(image, 'isKindOfClass:', cls('UIImage'))) return orig();
+    // Keep the environment and completion block. On failure there is no
+    // separate image to save to Photos.
+    return orig(environment, entry.image);
+  }
+  function saving(self, orig, image, environment) {
+    const entry = matching(environment);
+    if (!entry) return orig();
+    if (!entry.image) return; // No automatic full-size save on a failed crop.
+    log('Snip · 系統儲存使用選區');
+    return orig(entry.image, environment);
+  }
   function captured(self, orig, image) {
     const job = pending;
     if (!job || job.phase !== 'capture' || !active() || now() > job.deadline ||
@@ -280,12 +358,15 @@
     catch (e) {
       pending = null;
       log('Snip · 轉換失敗 ' + String(e.message || '').slice(0,60));
-      after(0.2, () => { if (enabled && !session && !pending) fail('無法裁切，請檢查系統預覽'); });
-      return orig();
+      // iOS still needs a valid environment. Keep its preview available, but
+      // don't export the original to the clipboard, share sheet or photo save.
+      const value = orig();
+      track(value, null);
+      after(0.2, () => { if (enabled && !session && !pending) fail('裁切失敗，請取消系統預覽'); });
+      return value;
     }
-    // Supply the selection to the OS preview. iOS may save its own full-sized
-    // original independently of that preview. Never delete anything in Photos.
     const value = orig(result.image);
+    track(value, result.image);
     after(0.18, () => {
       if (pending !== job) return;
       pending = null;
@@ -307,9 +388,12 @@
   const output = listen('SSScreenCapturer', '_environmentDescriptionFromImage:', captured);
   const ready = output && cls('CIImage') && cls('CIContext') && cls('WKWebView') &&
     listen('SBCombinationHardwareButtonActions', 'performTakeScreenshotAction', pressed);
-  log('Snip · 0.2.0 截圖鍵 ' + Number(!!ready) + ' 影像 ' + Number(output));
+  const send = ready && listen('SSScreenCapturer', '_sendEnvironmentDescription:savingImageToPhotos:withCompletion:', sending);
+  const save = ready && listen('SSScreenCapturer', '_saveImageToPhotoLibrary:environmentDescription:', saving);
+  log('Snip · __VERSION__ 截圖鍵 ' + Number(!!ready) + ' 影像 ' + Number(output) +
+    ' 傳送 ' + Number(!!send) + ' 儲存 ' + Number(!!save));
   onPrefs(() => {
-    if (!active()) { pending = null; close(); }
+    if (!active()) { pending = null; recent.clear(); close(); }
     const flag = !!pref('open');
     if (!enabled || flag === toggle) return;
     toggle = flag;
@@ -323,7 +407,7 @@
   function enable(on) {
     enabled = !!on;
     toggle = !!pref('open');
-    if (!enabled) { pending = null; close(); }
+    if (!enabled) { pending = null; recent.clear(); close(); }
   }
   onSwitch(enable);
   enable(true);
