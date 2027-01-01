@@ -1,35 +1,36 @@
 {
   "id": "com.ting.live2dpet",
-  "name": "Live2D 透明桌寵",
-  "version": "0.5.0",
+  "name": "BanG Dream! it's Ayon!!",
+  "version": "0.5.2",
   "author": "ting",
   "section": "Home Screen",
-  "description": "主畫面桌寵，從 GitHub 自動載入愛音與爽世。可切換繁中、英文字幕。Live2D pets with automatic model downloads and optional English subtitles.",
+  "description": "主畫面上的 Live2D 桌寵，點按會動作、說話。支援千早愛音與長崎爽世，含雙人對話。",
   "prefs": [
     {
       "key": "language",
       "kind": "choice",
-      "title": "語言 / Language",
+      "title": "語言 / 言語 / Language",
       "default": "繁體中文",
       "options": [
         "繁體中文",
-        "English"
+        "English",
+        "日本語"
       ]
     },
     {
       "key": "sourceMode",
       "kind": "choice",
-      "title": "角色 / Character",
+      "title": "角色 / キャラ / Character",
       "default": "千早愛音 / Anon",
       "options": [
         "千早愛音 / Anon",
-        "長崎爽世 / Soyo"
+        "長崎爽世 / 長崎そよ / Soyo"
       ]
     },
     {
       "key": "slot",
       "kind": "choice",
-      "title": "造型 / Outfit",
+      "title": "造型 / 衣装 / Outfit",
       "default": "造型 / Outfit 1",
       "options": [
         "造型 / Outfit 1",
@@ -52,19 +53,19 @@
     {
       "key": "preloadAnon",
       "kind": "switch",
-      "title": "預載愛音 / Preload Anon",
+      "title": "預載愛音 / 愛音を先読み / Preload Anon",
       "default": true
     },
     {
       "key": "preloadSoyo",
       "kind": "switch",
-      "title": "預載爽世 / Preload Soyo",
+      "title": "預載爽世 / そよを先読み / Preload Soyo",
       "default": true
     },
     {
       "key": "guestSlot",
       "kind": "choice",
-      "title": "來訪造型 / Guest outfit",
+      "title": "來訪造型 / ゲスト衣装 / Guest outfit",
       "default": "跟隨主角 / Match",
       "options": [
         "跟隨主角 / Match",
@@ -88,17 +89,17 @@
     {
       "key": "duoScript",
       "kind": "choice",
-      "title": "雙人對話 / Duets",
-      "default": "官方劇本 / Official",
+      "title": "雙人對話 / 掛け合い / Duets",
+      "default": "官方劇本 / 公式 / Official",
       "options": [
-        "官方劇本 / Official",
-        "自訂劇本 / Custom"
+        "官方劇本 / 公式 / Official",
+        "自訂劇本 / 創作 / Custom"
       ]
     },
     {
       "key": "duoChance",
       "kind": "slider",
-      "title": "對話機率 / Duet chance %",
+      "title": "對話機率 / 会話率 / Duet chance %",
       "min": 0,
       "max": 100,
       "step": 5,
@@ -107,7 +108,7 @@
     {
       "key": "duoSpacing",
       "kind": "slider",
-      "title": "人物間距 / Spacing %",
+      "title": "人物間距 / 間隔 / Spacing %",
       "min": 35,
       "max": 100,
       "step": 1,
@@ -116,7 +117,7 @@
     {
       "key": "size",
       "kind": "slider",
-      "title": "寬度 / Width %",
+      "title": "寬度 / 幅 / Width %",
       "default": 36,
       "min": 15,
       "max": 80,
@@ -125,7 +126,7 @@
     {
       "key": "x",
       "kind": "slider",
-      "title": "水平位置 / Horizontal %",
+      "title": "水平位置 / 横位置 / Horizontal %",
       "default": 96,
       "min": 0,
       "max": 100,
@@ -134,7 +135,7 @@
     {
       "key": "y",
       "kind": "slider",
-      "title": "垂直位置 / Vertical %",
+      "title": "垂直位置 / 縦位置 / Vertical %",
       "default": 84,
       "min": 0,
       "max": 100,

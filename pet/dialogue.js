@@ -237,8 +237,8 @@ function showLine([text,url,mood],actor,turn){
   const soyo=turn?turn.soyo:petLines===soyoLines;
   layer.classList.toggle('soyo',soyo);
   text=caption(text,url);
-  speaker.textContent=soyo?tr('長崎爽世','Soyo Nagasaki'):tr('千早愛音','Anon Chihaya');
-  layer.classList.toggle('en',!!options.english);
+  speaker.textContent=soyo?tr('長崎爽世','Soyo Nagasaki','長崎そよ'):tr('千早愛音','Anon Chihaya','千早愛音');
+  layer.classList.toggle('en',options.language==='en');
   const groups=turn?[turn.motion]:tapMotions.filter(k=>k.startsWith(mood||'smile'));
   if(groups.length){
     const group=groups[Math.floor(Math.random()*groups.length)];
@@ -246,7 +246,7 @@ function showLine([text,url,mood],actor,turn){
     try { actor.expression(group); } catch(_) {}
   }
   const chars=segmenter?Array.from(segmenter.segment(text),x=>x.segment):Array.from(text);
-  const line=current={chars,index:0,turn,actor,english:options.english,abort:new AbortController()};
+  const line=current={chars,index:0,turn,actor,english:options.language==='en',abort:new AbortController()};
   // Lay out the complete sentence once so line breaks stay fixed while typing.
   textBox.replaceChildren(...chars.map(ch=>{
     const span=document.createElement('span');

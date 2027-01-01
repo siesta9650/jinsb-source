@@ -333,7 +333,7 @@ const simulate=require('./test.cjs');
     console.log('PASS: 41 distinct custom stories, all speakers, captions, motions and voice paths');
     await page.clock.resume();
     const checked=await page.evaluate(()=>{
-      options.english=true;
+      options.language='en';
       const all=[...anonLines,...soyoLines,...customScenes.flatMap(s=>s.turns.map(t=>[t.text,voiceRoot+t.clip]))];
       return all.map(([text,url])=>caption(text,url));
     });
@@ -345,10 +345,20 @@ const simulate=require('./test.cjs');
         test:{lines:[{text:['ja','Catalog line'],sound:{'\x00':0}}]}
       }}}}});
       if(caption(...anonLines[0])!=='Catalog line') throw Error('cue match');
-      options.english=false;
+      options.language='ja';
+      if(caption(...anonLines[0])!=='ja') throw Error('Japanese cue match');
+      options.language='zh-Hant';
       if(caption(...anonLines[0])!==anonLines[0][0]) throw Error('language');
     });
-    console.log('PASS: all 430 English fallbacks, official cue priority and Chinese switching');
+    const japaneseLines=await page.evaluate(()=>{
+      options.language='ja';official.clear();
+      const all=[...anonLines,...soyoLines,...customScenes.flatMap(s=>s.turns.map(t=>[t.text,voiceRoot+t.clip]))];
+      return all.map(([text,url])=>caption(text,url));
+    });
+    assert.equal(japaneseLines.length,430);
+    assert(japaneseLines.every(t=>t && !/[a-z]{6}/i.test(t)));
+    assert.deepEqual(japaneseLines.slice(256),require('./custom.json').flatMap(s=>s.turns.map(t=>t[2])));
+    console.log('PASS: 430 English and Japanese fallbacks, international cue priority and Chinese switching');
     await page.goto('about:blank');
     await page.setContent(simulate().loads[0]);
     await page.waitForFunction(()=>document.title.startsWith('Pet:error-'));

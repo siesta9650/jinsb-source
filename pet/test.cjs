@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const pkg = require('./build.cjs')();
 const feed = JSON.parse(fs.readFileSync(path.join(__dirname,'../source.json'), 'utf8'));
 assert.deepEqual(feed.packages.find(x=>x.id===pkg.id),pkg);
+assert.equal(pkg.id, 'com.ting.live2dpet');
+assert.equal(feed.description.split(pkg.name).length, 2);
 assert.equal(new Set(feed.packages.map(x=>x.id)).size, feed.packages.length);
 function simulate(opts={}) {
   const prefs=Object.fromEntries(pkg.prefs.map(p=>[p.key,p.default]));
@@ -30,7 +32,7 @@ function simulate(opts={}) {
     setUnderPageBackgroundColor_:v=>state.under=v,setBackgroundColor_:v=>state.bg=v,
     setAccessibilityElementsHidden_:v=>state.a11yHidden=v,
     scrollView:()=>({setBounces_(){},setScrollEnabled_(){},setBackgroundColor_(){}}),
-    loadHTMLString_baseURL_(text){state.maxText=Math.max(state.maxText,text.length);state.loads.push(text);},
+    loadHTMLString_baseURL_(text,origin){state.origin=origin;state.maxText=Math.max(state.maxText,text.length);state.loads.push(text);},
     stopLoading(){},
     removeFromSuperview(){},
     evaluateJavaScript_completionHandler_:q=>state.activity.push(q)
@@ -39,7 +41,7 @@ function simulate(opts={}) {
     SBLockScreenManager:shared(()=>state.locked), SBCoverSheetPresentationManager:shared(()=>state.cover),
     UIApplication:shared(()=>state.app?{}:null),UIColor:{clearColor:()=>0},
     WKWebViewConfiguration:{alloc:()=>({init:()=>({setWebsiteDataStore_(){}})})},
-    WKWebsiteDataStore:{nonPersistentDataStore:()=>({})},
+    NSURL:{URLWithString_:s=>s},
     UIView:{alloc:()=>({initWithFrame_:frame=>{touchView.setFrame_(frame);return touchView}})},
     WKWebView:opts.noWebkit?null:{alloc:()=>({initWithFrame_configuration_:frame=>{web.setFrame_(frame);return web}})}
   };
@@ -61,7 +63,9 @@ function test(){
   const config=s=>JSON.parse(s.loads.at(-1).match(/const options=(.*);/)[1]);
   assert.equal(config(p).file,'anon.zip');
   assert.equal(config(p).guest.file,'soyo.zip');
-  assert.equal(config(p).english,false);
+  assert.equal(config(p).language,'zh-Hant');
+  assert.equal(p.origin,'https://ting-live2d.invalid/');
+  assert(!pkg.script.includes('nonPersistentDataStore'));
   assert(p.attached&&!p.hidden&&p.events&&!p.opaque&&p.a11yHidden);
   assert.equal(p.bg,0);assert.equal(p.under,0);
   assert(!p.loads[0].includes('__LIBRARIES__'));
@@ -85,7 +89,9 @@ function test(){
   }
   p.prefs.language='English';p.prefs.duoScript='自訂劇本 / Custom';p.apply();
   const tuning=p.activity.findLast(q=>q.includes('petTune'));
-  assert(tuning.includes('"english":true')&&tuning.includes('"custom":true'));
+  assert(tuning.includes('"language":"en"')&&tuning.includes('"custom":true'));
+  p.prefs.language='日本語';p.apply();
+  assert(p.activity.findLast(q=>q.includes('petTune')).includes('"language":"ja"'));
   assert.equal(p.loads.length,1);
   p.prefs.sourceMode='長崎爽世 / Soyo';p.prefs.slot='造型 / Outfit 15';p.apply();
   assert.equal(config(p).file,'soyo.zip');assert.equal(config(p).slot,1);

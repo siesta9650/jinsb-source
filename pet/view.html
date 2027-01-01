@@ -185,12 +185,12 @@ function fail(reason) {
   canvas.hidden=true;
   guide.removeAttribute('hidden');
   mark('error-'+reason);
-  const message=reason==='zip-index'?tr('找不到造型，請先選造型 1','Try outfit 1'):
-    reason.startsWith('library')?tr('請檢查網路，點一下重試','Check network. Tap to retry.'):
-    reason.startsWith('timeout')?tr('載入逾時，點一下重試','Timed out. Tap to retry.'):
-    reason.startsWith('http-')||reason==='download'?tr('GitHub 下載失敗，點一下重試','GitHub unavailable. Tap to retry.'):
-    reason.startsWith('zip')?tr('模型檔案異常，點一下重試','Invalid model. Tap to retry.'):
-    tr('載入失敗，點一下重試','Load failed. Tap to retry.');
+  const message=reason==='zip-index'?tr('找不到造型，請先選造型 1','Try outfit 1','衣装1を選んでください'):
+    reason.startsWith('library')?tr('請檢查網路，點一下重試','Check network. Tap to retry.','通信を確認しタップで再試行'):
+    reason.startsWith('timeout')?tr('載入逾時，點一下重試','Timed out. Tap to retry.','時間切れ。タップで再試行'):
+    reason.startsWith('http-')||reason==='download'?tr('GitHub 下載失敗，點一下重試','GitHub unavailable. Tap to retry.','ダウンロード失敗。タップで再試行'):
+    reason.startsWith('zip')?tr('模型檔案異常，點一下重試','Invalid model. Tap to retry.','モデル異常。タップで再試行'):
+    tr('載入失敗，點一下重試','Load failed. Tap to retry.','読込失敗。タップで再試行');
   document.getElementById('loadLabel').textContent=message;
   document.getElementById('loadCount').textContent='';
   track.hidden=true;
@@ -201,16 +201,17 @@ function fail(reason) {
     // Recreate a clean document after an interrupted dependency or model load.
     document.title='Pet:retry';
     panel.onclick=null;
-    document.getElementById('loadLabel').textContent=tr('重試中…','Retrying…');
+    document.getElementById('loadLabel').textContent=tr('重試中…','Retrying…','再試行中…');
   };
 }
+__MODEL_CACHE__
 // Only the two known files in this repository can supply model data.
 function downloadModel(file,notify){
   return new Promise((resolve,reject)=>{
     if(file!=='anon.zip' && file!=='soyo.zip') return reject(Error('download'));
     const limit=16*1024*1024;
     const req=new XMLHttpRequest();
-    req.open('GET','https://raw.githubusercontent.com/siesta9650/jinsb-source/main/live2d/'+file);
+    req.open('GET','https://raw.githubusercontent.com/siesta9650/jinsb-source/main/live2d/'+file+'?v='+modelFiles[file].sha);
     req.responseType='arraybuffer';
     req.timeout=60000;
     req.onprogress=e=>{
@@ -262,7 +263,7 @@ async function zipSettings(bundle,guest=false) {
   const files=[...new Set(settings.getDefinedFiles())].filter(file=>typeof file==='string' && file);
   for(const [i,file] of files.entries()) {
     if(!guest && status!=='loading') throw Error('cancelled');
-    progress(tr('解壓資源','Unpacking'),i,files.length);
+    progress(tr('解壓資源','Unpacking','展開中'),i,files.length);
     const path=new URL(file,spec.url);
     if(path.origin!=='https://local.invalid') throw Error('zip-path');
     const item=map.get(decodeURIComponent(path.pathname.slice(1)).normalize('NFC'));
@@ -282,12 +283,12 @@ async function zipSettings(bundle,guest=false) {
 async function init(){
   let phase='download',limit;
   try {
-    const update=(done,total)=>progress(tr('下載模型','Downloading'),done,total);
-    update(0,0);
-    const bytes=await downloadModel(options.file,update);
+    progress(tr('檢查快取','Checking cache','キャッシュ確認中'));
+    const update=(done,total,hit)=>progress(hit?tr('讀取快取','From cache','キャッシュ読込'):tr('下載模型','Downloading','ダウンロード中'),done,total);
+    const bytes=await modelBytes(options.file,update);
     phase='zip';
     limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
-    progress(tr('解析模型','Opening model'));
+    progress(tr('解析模型','Opening model','モデルを開いています'));
     let bundle=await openZip(bytes,options.slot);
     const spec=bundle.spec;
     const modern=typeof spec.FileReferences?.Moc==='string';
@@ -301,7 +302,7 @@ async function init(){
     const motions=(modern?files.Motions:files.motions)||{};
     const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));tapMotions=Object.keys(motions);
     phase='library';
-    progress(tr('載入繪圖元件','Loading graphics'));
+    progress(tr('載入繪圖元件','Loading graphics','描画の準備中'));
     await Promise.all([loadLib('pixi'),loadLib(modern?'c4':'c2')]);
     await loadLib(modern?'bridge4':'bridge2');
     if(status!=='loading') return;
@@ -315,7 +316,7 @@ async function init(){
     phase='model';
     const source=await zipSettings(bundle);
     bundle=null;
-    progress(tr('繪製模型','Drawing model'));
+    progress(tr('繪製模型','Drawing model','モデルを描画中'));
     const model=await PIXI.live2d.Live2DModel.from(source,{
       autoInteract:false,autoUpdate:false, idleMotionGroup:idle,motionPreload:'IDLE'
     });
