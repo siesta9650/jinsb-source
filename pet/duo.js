@@ -1,6 +1,9 @@
 // Guest and resident share one renderer. A guest is eligible only after
 // the model, textures and first offscreen frame are ready.
 const scenes=__SCENES__;
+const customScenes=__CUSTOM_SCENES__;
+const voiceRoot='https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/v040/';
+let remaining=[];
 let homeActor=null, visitor=null, scene=null, previousScene=-1;
 let pendingArchive=document.createElement('div'), guestBytes=0, receivedGuest=0;
 let noticeTimer=null, guestState='waiting';
@@ -28,13 +31,13 @@ window.petGuestChunk=function(chunk,n){
   pendingArchive.appendChild(document.createTextNode(chunk));
   guestNote('預載'+(options.soyo?'愛音':'爽世')+' '+Math.floor(receivedGuest*100/(4*Math.ceil(n/3)))+'%',30000);
 };
-window.petGuestDone=async function(){
+window.petGuestDone=async function(file){
   if(!options.guest || !avatar || guestState!=='waiting') return;
   guestState='loading';
   const timeout=setTimeout(window.petGuestFailed,30000);
   let model;
   try {
-    const bytes=decodeZip(guestBytes,pendingArchive);
+    const bytes=file?new Uint8Array(await file.arrayBuffer()):decodeZip(guestBytes,pendingArchive);
     pendingArchive=null;
     const bundle=await openZip(bytes,options.guest.slot);
     const files=bundle.spec.FileReferences || bundle.spec;
@@ -104,8 +107,16 @@ function layoutActors(){
 function tryScene(){
   if(!visitor || !running || document.hidden || !options.space ||
       Math.abs(innerWidth-options.space.span)>2 || !(Math.random()*100<options.chance)) return false;
-  const choices=scenes.filter(s=>s.id!==previousScene);
-  const story=choices[Math.floor(Math.random()*choices.length)] || scenes[0];
+  let story;
+  if(options.custom){
+    if(!remaining.length) remaining=customScenes.slice();
+    const choices=remaining.filter(s=>s.id!==previousScene);
+    story=choices[Math.floor(Math.random()*choices.length)] || remaining[0];
+    remaining.splice(remaining.indexOf(story),1);
+  } else {
+    const choices=scenes.filter(s=>s.id!==previousScene);
+    story=choices[Math.floor(Math.random()*choices.length)] || scenes[0];
+  }
   bubble.hidden=true;
   bubble.classList.remove('open','done');
   bubble.removeAttribute('style');
@@ -150,12 +161,13 @@ function sayTurn(index){
   scene.index=index;
   layer.classList.add('duo');
   layer.classList.toggle('right',isGuest!==options.space.fromLeft);
-  showLine((turn.soyo?soyoLines:anonLines)[turn.index],isGuest?visitor.model:avatar,turn);
+  const data=turn.clip?[turn.text,voiceRoot+turn.clip,turn.motion]:(turn.soyo?soyoLines:anonLines)[turn.index];
+  showLine(data,isGuest?visitor.model:avatar,turn);
 }
 function advanceScene(line){
   if(!scene || current!==line) return;
   retire(line);
-  if(scene.index===0) return sayTurn(1);
+  if(scene.index+1<scene.story.turns.length) return sayTurn(scene.index+1);
   bubble.classList.remove('open');
   scene.phase='exit';
   scene.elapsed=0;

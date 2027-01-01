@@ -40,8 +40,23 @@ function compile() {
     return {id,turns};
   });
   if(!scenes.length || new Set(scenes.map(s=>s.id)).size!==scenes.length) throw Error('Invalid scenes');
+  const custom=JSON.parse(read('custom.json')).map(({id,title,turns})=>{
+    if(!Number.isInteger(id)||id<0||!title||!Array.isArray(turns)||turns.length<2)
+      throw Error('Invalid custom story '+id);
+    return {id:'custom-'+id,turns:turns.map(([soyo,motion,ja,text],i)=>{
+      const clip=String(id).padStart(2,'0')+'-'+String(i).padStart(2,'0')+'.mp3';
+      if(typeof soyo!=='boolean'||!/^[a-z]+\d{2}$/.test(motion)||!ja||!text||
+          !fs.statSync(path.join(dir,'voices/v040',clip)).size)
+        throw Error('Invalid custom line '+clip);
+      return {soyo,motion,text,clip};
+    })};
+  });
+  if(!custom.length || new Set(custom.map(s=>s.id)).size!==custom.length) throw Error('Invalid custom scenes');
   const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'))
-    .replace('__DUO__',()=>read('duo.js')).replace('__SCENES__',()=>JSON.stringify(scenes).replace(/</g,'\\u003c'));
+    .replace('__DUO__',()=>read('duo.js'))
+    .replace('__CUSTOM_SCENES__',()=>JSON.stringify(custom).replace(/</g,'\\u003c'))
+    .replace('__SCENES__',()=>JSON.stringify(scenes).replace(/</g,'\\u003c'));
+  if (/__(?:CUSTOM_SCENES|SCENES|DUO|DIALOGUE)__/.test(template)) throw Error('Incomplete dialogue template');
   const soyoData=serializeLines(soyo,'pet/soyo.json');
   if(soyo.some(([text,audio,motion]) => !text ||
     !audio.startsWith('https://haneoka.org/runtime/intl/cri/sound/') ||

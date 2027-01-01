@@ -281,6 +281,40 @@ const simulate=require('./test.cjs');
     await page.evaluate(()=>{window.petTap();window.petVisible(false)});
     assert(await page.evaluate(()=>!scene && !current && !visitor.model.visible));
     console.log('PASS: six duets, both edges, speaker tags, shared bubble, voice order, exit and hide');
+    await page.evaluate(()=>{
+      window.petVisible(true);
+      window.petTune({custom:true});
+      window.urls=[];
+    });
+    const seen=new Set();
+    for(let i=0;i<41;i++){
+      const id=await page.evaluate(()=>{
+        window.petTap();updateScene(500);
+        return scene.story.id;
+      });
+      assert(!seen.has(id));seen.add(id);
+      const turns=require('./custom.json').find(s=>'custom-'+s.id===id).turns;
+      for(const [n,[soyo,motion,ja,text]] of turns.entries()){
+        await tick(2800);
+        const line=await page.evaluate(()=>({
+          name:speaker.textContent, text:textBox.textContent, url:urls.shift(),
+          fits:textBox.scrollHeight<=textBox.clientHeight, index:scene.index,
+          complete:current.typed, group:current.turn.motion
+        }));
+        assert.equal(line.index,n);
+        assert.equal(line.name,soyo?'長崎爽世':'千早愛音');
+        assert.equal(line.text,text);
+        assert.equal(line.group,motion);
+        assert(line.complete && line.fits,text);
+        assert(line.url.endsWith('/v040/'+id.slice(7).padStart(2,'0')+'-'+String(n).padStart(2,'0')+'.mp3'));
+        await page.evaluate(()=>current.source.onended());
+        await tick(400);
+      }
+      assert(await page.evaluate(()=>scene.phase==='exit' && !current));
+      await page.evaluate(()=>updateScene(500));
+    }
+    assert.equal(seen.size,41);
+    console.log('PASS: 41 distinct custom stories, all speakers, captions, motions and voice paths');
     await page.clock.resume();
     const menu=simulate();
     menu.prefs.sourceMode='長崎爽世';menu.apply();
@@ -294,6 +328,22 @@ const simulate=require('./test.cjs');
     await page.evaluate(()=>window.petZipDone());
     assert.equal(await page.title(),'Pet:error-zip-header');
     assert(await page.locator('#loadPanel').isVisible());
+    const resident=simulate({resident:true});
+    resident.tick();
+    await page.goto('about:blank');
+    await page.setContent(resident.loads.at(-1));
+    assert.equal(await page.title(),'Pet:picker');
+    const pick=page.locator('#zipFiles');
+    const file=name=>({name,mimeType:'application/zip',buffer:Buffer.from('PK')});
+    await page.evaluate(()=>{window.picked=[];init=(a,b)=>picked.push([a.name,b?.name||null])});
+    await pick.setInputFiles(file('wrong.zip'));
+    assert(await page.locator('#solo').isHidden());
+    await pick.setInputFiles(file('anon.zip'));
+    assert(await page.locator('#solo').isVisible());
+    await pick.setInputFiles(file('soyo.zip'));
+    assert.deepEqual(await page.evaluate(()=>picked),[['anon.zip','soyo.zip']]);
+    assert(await page.locator('#picker').isHidden());
+    console.log('PASS: resident mode picker rejects unknown files and accepts two separate selections');
     assert.deepEqual(errors,[]);
     console.log('PASS: character reveal, layout, long playback, rapid taps, delayed fetch, fallback and failed audio');
   } finally {await browser.close()}

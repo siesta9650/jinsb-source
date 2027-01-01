@@ -124,7 +124,7 @@ function finishIfReady(line){
   if(current!==line || !line.spoken || !line.typed || line.hold) return;
   bubble.classList.add('done');
   if(line.turn){
-    line.hold=setTimeout(()=>advanceScene(line),line.silent?2100:1050);
+    line.hold=setTimeout(()=>advanceScene(line),line.silent?2100:line.turn.clip?350:1050);
     return;
   }
   const delay=line.silent ? Math.max(2400,line.chars.length*105) : 1400;
@@ -256,7 +256,7 @@ function showLine([text,url,mood],actor,turn){
   fitDialogue();
   bubble.classList.add('open');
   reveal(line);
-  const clip=turn ? turn.soyo && soyoClips.get(turn.index) :
+  const clip=turn ? !turn.clip && turn.soyo && soyoClips.get(turn.index) :
     petLines===soyoLines && soyoClips.get(lastLine);
   if(clip) speak(line,null,clip);
   else if(url && url.startsWith('http')) speak(line,url);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__ https://haneoka.org; media-src blob: https://haneoka.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__ https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; media-src blob: https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Pet:loading</title>
 <style>
 *{box-sizing:border-box;pointer-events:none}
@@ -54,6 +54,11 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
   padding:clamp(4px,6vw,12px);font:600 clamp(8px,8vw,14px)/1.45 -apple-system,system-ui,sans-serif
 }
 #loadPanel header{display:flex;align-items:center;justify-content:space-between;gap:2px;flex-wrap:wrap}
+#picker label,#picker button{position:relative;display:block;width:100%;padding:5% 0;border:0;border-radius:6px;
+  margin-top:5%;font:inherit;text-align:center;background:#ffc3de;color:#251836;pointer-events:auto}
+#picker button{background:#ede3f8}
+#picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:auto}
+#homeUI.picking #loadPanel{font-size:clamp(7px,6vw,13px);padding:5%}
 #loadCount{color:#ffc3de;font-variant-numeric:tabular-nums}
 #loadTrack{margin-top:6px;height:4px;border-radius:4px;overflow:hidden;background:#ffffff28}
 #loadTrack i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ff89b6,#ffd1db);transition:width .1s linear}
@@ -76,6 +81,8 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
 <div id="loadPanel" hidden role="status">
  <header><span id="loadLabel"></span><span id="loadCount"></span></header>
  <div id="loadTrack"><i></i></div>
+ <div id="picker" hidden><label>選取 ZIP<input type="file" id="zipFiles" accept=".zip,application/zip" multiple></label>
+ <button id="solo" hidden>先載入主角</button></div>
 </div>
 <!-- This original placement guide runs locally. It is deliberately separate from the Live2D viewer. -->
 <svg id="guide" hidden viewBox="0 0 132 176" xmlns="http://www.w3.org/2000/svg" aria-label="位置預覽小貓">
@@ -262,16 +269,17 @@ async function zipSettings(bundle,guest=false) {
   };
   return settings;
 }
-async function init(){
-  if(!options.url && !options.zipBytes) {guide.removeAttribute('hidden');mark('guide');return}
+async function init(file,guestFile){
+  if(!file && !options.url && !options.zipBytes) {guide.removeAttribute('hidden');mark('guide');return}
   let phase='manifest';
   const limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
   try {
     let spec,bundle;
-    if(options.zipBytes) {
+    if(file || options.zipBytes) {
       phase='zip';
       progress('解析 ZIP');
-      bundle=await openZip(decodeZip(options.zipBytes),options.slot);
+      const bytes=file?new Uint8Array(await file.arrayBuffer()):decodeZip(options.zipBytes);
+      bundle=await openZip(bytes,options.slot);
       spec=bundle.spec;
       if (spec.live2dPetCheck === 'v1') {
         if (status!=='loading') return;
@@ -340,11 +348,48 @@ async function init(){
     canvas.hidden=false;guide.setAttribute('hidden','');
     mark(modern?'cubism-web':'cubism-2');visibility();
     if(options.guest) guestNote('預載'+(options.soyo?'愛音':'爽世')+'…',35000);
+    if(guestFile) await window.petGuestDone(guestFile);
   } catch(e) {
     fail(/^(library-|http-|zip-|format$|manifest-size$|empty$)/.test(e.message)?e.message:phase);
   } finally {clearTimeout(limit)}
 }
-if(options.loadProblem) fail('local');
+function chooseModels(){
+  const picker=document.getElementById('picker'),input=document.getElementById('zipFiles');
+  const solo=document.getElementById('solo'),ui=document.getElementById('homeUI');
+  const home=options.soyo?'soyo.zip':'anon.zip',guest=options.guest?.file;
+  const files=new Map();
+  const missing=()=>[home,guest].filter(name=>name&&!files.has(name)).join('、');
+  ui.classList.add('picking');
+  picker.hidden=false;
+  track.hidden=true;
+  document.title='Pet:picker';
+  progress('請選 '+missing());
+  function start(){
+    if(!files.has(home)||picker.hidden) return;
+    picker.hidden=true;
+    ui.classList.remove('picking');
+    track.hidden=false;
+    if(!files.has(guest)) options.guest=null;
+    init(files.get(home),files.get(guest));
+    files.clear();
+  }
+  input.onchange=()=>{
+    let error='';
+    for(const file of input.files){
+      const name=file.name.toLowerCase();
+      if(name!==home && name!==guest) continue;
+      if(!file.size || file.size>16777216){error=name+' 須為 1 B 至 16 MB';continue}
+      files.set(name,file);
+    }
+    input.value='';
+    if(!missing()) return start();
+    solo.hidden=!files.has(home);
+    progress(error||'請選 '+missing());
+  };
+  solo.onclick=start;
+}
+if(options.picker) chooseModels();
+else if(options.loadProblem) fail('local');
 else if(options.pendingZip || options.zipBytes){
   let received=0,started=false,timeout;
   const archive=document.getElementById('archive');

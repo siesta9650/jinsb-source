@@ -1,10 +1,10 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "author": "ting",
   "section": "Home Screen",
-  "description": "將 anon.zip、soyo.zip 放在 jinsb/live2d。選擇主角並預載另一位角色，點按時就有機會觸發雙人語音對話。",
+  "description": "將 anon.zip、soyo.zip 放在 jinsb/live2d。常駐模式請點主畫面的選檔按鈕。預載另一位後，可選官方劇本或 41 篇自訂 AI 語音短劇。",
   "prefs": [
     {
       "key": "sourceMode",
@@ -60,6 +60,13 @@
       "title": "來訪角色造型",
       "default": "跟隨主角編號",
       "options": ["跟隨主角編號", "模型 1", "模型 2", "模型 3", "模型 4", "模型 5", "模型 6", "模型 7", "模型 8", "模型 9", "模型 10", "模型 11", "模型 12", "模型 13", "模型 14", "模型 15"]
+    },
+    {
+      "key": "duoScript",
+      "kind": "choice",
+      "title": "雙人對話",
+      "default": "官方劇本",
+      "options": ["官方劇本", "自訂劇本"]
     },
     {
       "key": "duoChance",

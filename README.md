@@ -6,7 +6,9 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.3.1 實驗版
+## Live2D 透明桌寵 · 0.4.0 實驗版
+
+0.4.0 在「雙人對話」新增官方與自訂劇本選單。常駐模式另提供手動選取本機 ZIP 的入口。
 
 0.3.1 的來訪者會在站位附近短距離滑動，同時淡入或淡出。單人與雙人對話都會顯示說話者的姓名。每句結束後，說話者會切回待機動作與中性表情，避免眨眼表情停留到下一輪。
 
@@ -18,7 +20,14 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後請完全關閉 jinsb 再開啟，確認 Log 出現 `Live2D Pet: 0.3.1 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+更新後關閉再開啟桌寵，確認 Log 出現 `Live2D Pet: 0.4.0 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+
+### jinsb 2.4.0 的兩種載入方式
+
+- **開啟 Stay without jinsb** 時，若桌寵在常駐模式執行，請點主畫面的「選取 ZIP」，透過系統檔案選擇器選取 `anon.zip`、`soyo.zip`。可一次多選或分兩次選。只選主角時可按「先載入主角」。這個模式不會上傳或永久保存 ZIP。重啟桌寵、更換角色、造型或重新載入後需再選檔。切換劇本無須重選。
+- 此功能已用桌面瀏覽器驗證，iPhone 主畫面的 WebKit 仍須實機確認。若未出現系統選檔視窗，請在 jinsb 關閉 **Stay without jinsb**，重新啟用桌寵，讓 jinsb 留在背景，依下方步驟自動讀取。兩種執行模式見 [jinsb 2.4.0 官方說明](https://github.com/34306/jinsb/blob/2.4.0/source_template/README.md#tweakjs)。
+
+### 一般模式自動讀取
 
 1. 安裝並啟用「Live2D 透明桌寵」。找不到模型時，主畫面右下方會顯示小貓預覽。請讓 jinsb 留在背景。
 2. 將有權使用的 ZIP 放進「檔案」→「我的 iPhone」→「jinsb」→「live2d」，保留壓縮格式。舊版放在 jinsb 根目錄的 ZIP 也能讀取。兩處有同名檔時優先使用 live2d 裡的版本。
@@ -40,7 +49,11 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 先載入主角，接著背景預載來訪者。上方顯示「已就緒」後，點按有 30% 機率觸發。可把「雙人對話機率 %」調到 100 測試，設為 0 可暫停觸發。想省記憶體可關閉來訪者的預載。預載中或另一個 ZIP 缺失時，點按仍有單人互動。
 
-來訪者站在空間較大的一側，滑動距離為站位寬度的 16%，最多 28 點。必要時主角會讓位，兩人等比例縮小。兩句台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者淡出，主角回到原位。進出場共用固定大小的畫布，觸控範圍維持在主角原本的位置。
+「雙人對話」預設為「官方劇本」，沿用下方六篇演出後故事。選擇「自訂劇本」後，從下一次對話起隨機播放《再繞一圈》和 40 篇交往日常。同一次載入中每篇播過一輪才會重抽。兩組劇本各自播放。
+
+[自訂劇本](pet/custom.json) 為非官方創作，內含日文台詞、繁中字幕與動作。174 段日語語音由 GPT-SoVITS 預先合成，播放時從 [GitHub](pet/voices/v040) 逐句讀取，需要網路。手機不需安裝語音模型。角色暱稱統一寫作 soyorin。
+
+來訪者站在空間較大的一側，滑動距離為站位寬度的 16%，最多 28 點。必要時主角會讓位，兩人等比例縮小。台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者淡出，主角回到原位。進出場共用固定大小的畫布，觸控範圍維持在主角原本的位置。
 
 六篇演出後故事沿用台詞庫裡的字幕與語音連結。[愛音 & 爽世 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10129/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10130/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10131/) ／ [爽世 & 愛音 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10152/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10153/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10154/)
 

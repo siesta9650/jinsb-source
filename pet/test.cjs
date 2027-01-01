@@ -84,7 +84,7 @@ function simulate(opts={}) {
     WKWebView:opts.noWebkit?null:{alloc:()=>({initWithFrame_configuration_:frame=>{web.setFrame_(frame);return web}})}
   };
   vm.runInNewContext(pkg.script,{
-    __send:(s,m)=>{
+    __send:opts.resident?undefined:(s,m)=>{
       state.folderChecks++;
       state.maxText=Math.max(state.maxText,s.length);
       assert.equal(m,'stringByExpandingTildeInPath');assert.equal(s,'~/Documents');
@@ -114,6 +114,17 @@ function simulate(opts={}) {
   return state;
 }
 function test(){
+  const picker=simulate({resident:true});
+  picker.tick();
+  assert.equal(picker.folderChecks,0);
+  assert.equal(picker.opens,0);
+  assert(picker.loads[0].includes('"picker":true'));
+  assert(picker.loads[0].includes('"pendingZip":false'));
+  assert(picker.loads[0].includes('"custom":false'));
+  picker.prefs.duoScript='自訂劇本';picker.apply();
+  assert(picker.activity.some(q=>q.includes('"custom":true')));
+  assert.equal(picker.loads.length,1);
+  picker.toggle(false);
   const p=simulate();
   p.prefs.preloadSoyo=false;
   for(const soyo of [false,true]){
