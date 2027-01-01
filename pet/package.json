@@ -1,77 +1,104 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "author": "ting",
   "section": "Home Screen",
-  "description": "將 anon.zip、soyo.zip 放在 jinsb/live2d。常駐模式請點主畫面的選檔按鈕。預載另一位後，可選官方劇本或 41 篇自訂 AI 語音短劇。",
+  "description": "主畫面桌寵，從 GitHub 自動載入愛音與爽世。可切換繁中、英文字幕。Live2D pets with automatic model downloads and optional English subtitles.",
   "prefs": [
+    {
+      "key": "language",
+      "kind": "choice",
+      "title": "語言 / Language",
+      "default": "繁體中文",
+      "options": [
+        "繁體中文",
+        "English"
+      ]
+    },
     {
       "key": "sourceMode",
       "kind": "choice",
-      "title": "角色",
-      "default": "千早愛音",
-      "options": ["千早愛音", "長崎爽世"]
-    },
-    {
-      "key": "rescan",
-      "kind": "switch",
-      "title": "重新載入（切換一次）",
-      "default": false
+      "title": "角色 / Character",
+      "default": "千早愛音 / Anon",
+      "options": [
+        "千早愛音 / Anon",
+        "長崎爽世 / Soyo"
+      ]
     },
     {
       "key": "slot",
       "kind": "choice",
-      "title": "ZIP 內造型",
-      "default": "模型 1",
+      "title": "造型 / Outfit",
+      "default": "造型 / Outfit 1",
       "options": [
-        "模型 1",
-        "模型 2",
-        "模型 3",
-        "模型 4",
-        "模型 5",
-        "模型 6",
-        "模型 7",
-        "模型 8",
-        "模型 9",
-        "模型 10",
-        "模型 11",
-        "模型 12",
-        "模型 13",
-        "模型 14",
-        "模型 15"
+        "造型 / Outfit 1",
+        "造型 / Outfit 2",
+        "造型 / Outfit 3",
+        "造型 / Outfit 4",
+        "造型 / Outfit 5",
+        "造型 / Outfit 6",
+        "造型 / Outfit 7",
+        "造型 / Outfit 8",
+        "造型 / Outfit 9",
+        "造型 / Outfit 10",
+        "造型 / Outfit 11",
+        "造型 / Outfit 12",
+        "造型 / Outfit 13",
+        "造型 / Outfit 14",
+        "造型 / Outfit 15"
       ]
     },
     {
       "key": "preloadAnon",
       "kind": "switch",
-      "title": "預先載入模型 · 千早愛音",
+      "title": "預載愛音 / Preload Anon",
       "default": true
     },
     {
       "key": "preloadSoyo",
       "kind": "switch",
-      "title": "預先載入模型 · 長崎爽世",
+      "title": "預載爽世 / Preload Soyo",
       "default": true
     },
     {
       "key": "guestSlot",
       "kind": "choice",
-      "title": "來訪角色造型",
-      "default": "跟隨主角編號",
-      "options": ["跟隨主角編號", "模型 1", "模型 2", "模型 3", "模型 4", "模型 5", "模型 6", "模型 7", "模型 8", "模型 9", "模型 10", "模型 11", "模型 12", "模型 13", "模型 14", "模型 15"]
+      "title": "來訪造型 / Guest outfit",
+      "default": "跟隨主角 / Match",
+      "options": [
+        "跟隨主角 / Match",
+        "造型 / Outfit 1",
+        "造型 / Outfit 2",
+        "造型 / Outfit 3",
+        "造型 / Outfit 4",
+        "造型 / Outfit 5",
+        "造型 / Outfit 6",
+        "造型 / Outfit 7",
+        "造型 / Outfit 8",
+        "造型 / Outfit 9",
+        "造型 / Outfit 10",
+        "造型 / Outfit 11",
+        "造型 / Outfit 12",
+        "造型 / Outfit 13",
+        "造型 / Outfit 14",
+        "造型 / Outfit 15"
+      ]
     },
     {
       "key": "duoScript",
       "kind": "choice",
-      "title": "雙人對話",
-      "default": "官方劇本",
-      "options": ["官方劇本", "自訂劇本"]
+      "title": "雙人對話 / Duets",
+      "default": "官方劇本 / Official",
+      "options": [
+        "官方劇本 / Official",
+        "自訂劇本 / Custom"
+      ]
     },
     {
       "key": "duoChance",
       "kind": "slider",
-      "title": "雙人對話機率 %",
+      "title": "對話機率 / Duet chance %",
       "min": 0,
       "max": 100,
       "step": 5,
@@ -80,7 +107,7 @@
     {
       "key": "duoSpacing",
       "kind": "slider",
-      "title": "雙人對話人物間距 %",
+      "title": "人物間距 / Spacing %",
       "min": 35,
       "max": 100,
       "step": 1,
@@ -89,7 +116,7 @@
     {
       "key": "size",
       "kind": "slider",
-      "title": "寬度（短邊 %）",
+      "title": "寬度 / Width %",
       "default": 36,
       "min": 15,
       "max": 80,
@@ -98,7 +125,7 @@
     {
       "key": "x",
       "kind": "slider",
-      "title": "水平位置（左 → 右）",
+      "title": "水平位置 / Horizontal %",
       "default": 96,
       "min": 0,
       "max": 100,
@@ -107,7 +134,7 @@
     {
       "key": "y",
       "kind": "slider",
-      "title": "垂直位置（上 → 下）",
+      "title": "垂直位置 / Vertical %",
       "default": 84,
       "min": 0,
       "max": 100,
@@ -116,7 +143,7 @@
     {
       "key": "volume",
       "kind": "slider",
-      "title": "語音音量 %",
+      "title": "音量 / Volume %",
       "default": 60,
       "min": 0,
       "max": 100,

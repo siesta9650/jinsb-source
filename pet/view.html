@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data: __ORIGIN__; connect-src blob: __ORIGIN__ https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; media-src blob: https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-petview' 'unsafe-eval' https://cdn.jsdelivr.net https://cubism.live2d.com; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob: https://raw.githubusercontent.com/siesta9650/jinsb-source/main/live2d/ https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; media-src blob: https://haneoka.org https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Pet:loading</title>
 <style>
 *{box-sizing:border-box;pointer-events:none}
@@ -43,6 +43,10 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
   transform:scale(.88);transition:opacity .18s,border-color .2s}
 .duo #bubble #speaker{top:-13px;left:var(--speaker-x,50%);transform:translateX(-50%);white-space:nowrap;line-height:21px;padding:0 10px}
 .duo #bubbleText{font-size:13px;line-height:17px;max-height:51px}
+.en #bubbleText{white-space:normal;letter-spacing:normal}
+.duo.en #bubbleText{font-size:12px;line-height:15px;max-height:48px}
+.duo.en #bubble #speaker{font-size:10px;padding:0 5px}
+.en #bubble #speaker{white-space:nowrap;font-size:10px}
 #guestNote{position:absolute;top:2px;left:50%;transform:translateX(-50%);z-index:6;
   white-space:nowrap;padding:2px 6px;border-radius:8px;color:#fff;background:#2b203fdb;
   font:600 clamp(7px,6.4vw,12px)/1.4 -apple-system,system-ui,sans-serif}
@@ -52,12 +56,8 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
   border:1px solid #ffbad3;border-radius:10px;color:#fff7fc;
   padding:clamp(4px,6vw,12px);font:600 clamp(8px,8vw,14px)/1.45 -apple-system,system-ui,sans-serif
 }
+#loadPanel.retry{pointer-events:auto;cursor:pointer}
 #loadPanel header{display:flex;align-items:center;justify-content:space-between;gap:2px;flex-wrap:wrap}
-#picker label,#picker button{position:relative;display:block;width:100%;padding:5% 0;border:0;border-radius:6px;
-  margin-top:5%;font:inherit;text-align:center;background:#ffc3de;color:#251836;pointer-events:auto}
-#picker button{background:#ede3f8}
-#picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:auto}
-#homeUI.picking #loadPanel{font-size:clamp(7px,6vw,13px);padding:5%}
 #loadCount{color:#ffc3de;font-variant-numeric:tabular-nums}
 #loadTrack{margin-top:6px;height:4px;border-radius:4px;overflow:hidden;background:#ffffff28}
 #loadTrack i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ff89b6,#ffd1db);transition:width .1s linear}
@@ -80,8 +80,6 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
 <div id="loadPanel" hidden role="status">
  <header><span id="loadLabel"></span><span id="loadCount"></span></header>
  <div id="loadTrack"><i></i></div>
- <div id="picker" hidden><label>選取 ZIP<input type="file" id="zipFiles" accept=".zip,application/zip" multiple></label>
- <button id="solo" hidden>先載入主角</button></div>
 </div>
 <!-- This original placement guide runs locally. It is deliberately separate from the Live2D viewer. -->
 <svg id="guide" hidden viewBox="0 0 132 176" xmlns="http://www.w3.org/2000/svg" aria-label="位置預覽小貓">
@@ -100,16 +98,11 @@ canvas,svg{display:block;width:100%;height:100%;position:absolute;inset:0}
  <path d="M55 94Q59 99 62 93Q66 99 70 94" stroke-width="2.6"/>
  <path d="M29 94H35M89 94H95" stroke="#fdab9f" stroke-width="5"/>
  </g></g>
- <g id="zipCheck" style="display:none">
-   <rect x="35" y="158" width="62" height="17" rx="8.5" fill="#134536"/>
-   <text x="66" y="170" font-family="system-ui,sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#fff">ZIP OK</text>
- </g>
 </svg>
 <div id="guestNote" hidden></div>
 </div>
 <div id="dialogueLayer"><div id="bubble" hidden><span id="speaker"></span><div id="bubbleText"></div><i aria-hidden="true"></i></div></div>
 <canvas id="stage" hidden></canvas>
-<script id="archive" type="application/octet-stream"></script>
 <script nonce="petview">
 'use strict';
 const options=__OPTIONS__;
@@ -133,6 +126,7 @@ window.addEventListener('resize',positionUI);
 window.petTune=function(params) {
   if(scene && params.space && JSON.stringify(params.space)!==JSON.stringify(options.space)) closeScene();
   Object.assign(options, params);
+  selectLanguage();
   positionUI();
   if(resizeModel) resizeModel();
   if(current) fitDialogue();
@@ -167,6 +161,7 @@ function visibility(){
 let tapMotions=[];
 const anonLines=__PET_LINES__, soyoLines=__SOYO_LINES__;
 let petLines=anonLines;
+__LANGUAGE__
 __DIALOGUE__
 __DUO__
 window.petVisible=function(visible){heartbeat=Date.now(); running=!!visible;visibility()};
@@ -190,33 +185,49 @@ function fail(reason) {
   canvas.hidden=true;
   guide.removeAttribute('hidden');
   mark('error-'+reason);
-  const message=reason==='zip-index'?'找不到造型，請先選模型 1':
-    reason==='local'?'請檢查 '+(options.soyo?'soyo.zip':'anon.zip')+' 檔案和大小':
-    reason.startsWith('library')?'請檢查網路連線':
-    reason.startsWith('timeout')?'載入逾時，請重新載入':
-    reason==='zip-missing'?'模型缺少檔案':'載入失敗，請查看 Log';
+  const message=reason==='zip-index'?tr('找不到造型，請先選造型 1','Try outfit 1'):
+    reason.startsWith('library')?tr('請檢查網路，點一下重試','Check network. Tap to retry.'):
+    reason.startsWith('timeout')?tr('載入逾時，點一下重試','Timed out. Tap to retry.'):
+    reason.startsWith('http-')||reason==='download'?tr('GitHub 下載失敗，點一下重試','GitHub unavailable. Tap to retry.'):
+    reason.startsWith('zip')?tr('模型檔案異常，點一下重試','Invalid model. Tap to retry.'):
+    tr('載入失敗，點一下重試','Load failed. Tap to retry.');
   document.getElementById('loadLabel').textContent=message;
   document.getElementById('loadCount').textContent='';
   track.hidden=true;
   panel.hidden=false;
-  setTimeout(()=>{panel.hidden=true},6000);
+  panel.classList.add('retry');
+  panel.onclick=()=>{
+    if(status==='loading')return;
+    // Recreate a clean document after an interrupted dependency or model load.
+    document.title='Pet:retry';
+    panel.onclick=null;
+    document.getElementById('loadLabel').textContent=tr('重試中…','Retrying…');
+  };
 }
-function decodeZip(count,node=document.getElementById('archive')) {
-  const text=node.textContent;
-  node.textContent='';
-  node.remove();
-  if(!Number.isInteger(count) || count<=0 || count>16777216 || text.length!==4*Math.ceil(count/3))
-    throw Error('zip-length');
-  // No iterable conversion of a multi-megabyte binary string. One result buffer
-  // and at most 24 KiB of temporary decoded text at any time.
-  const out=new Uint8Array(count);
-  let n=0;
-  for(let start=0;start<text.length;start+=32768) {
-    const part=atob(text.slice(start,start+32768));
-    for(let i=0;i<part.length;i++) out[n++]=part.charCodeAt(i);
-  }
-  if(n!==count || out[0]!==80 || out[1]!==75) throw Error('zip-header');
-  return out;
+// Only the two known files in this repository can supply model data.
+function downloadModel(file,notify){
+  return new Promise((resolve,reject)=>{
+    if(file!=='anon.zip' && file!=='soyo.zip') return reject(Error('download'));
+    const limit=16*1024*1024;
+    const req=new XMLHttpRequest();
+    req.open('GET','https://raw.githubusercontent.com/siesta9650/jinsb-source/main/live2d/'+file);
+    req.responseType='arraybuffer';
+    req.timeout=60000;
+    req.onprogress=e=>{
+      if(e.loaded>limit || e.total>limit){reject(Error('zip-size'));req.abort();return}
+      notify(e.loaded,e.total);
+    };
+    req.onload=()=>{
+      if(req.status!==200) return reject(Error('http-'+req.status));
+      const data=new Uint8Array(req.response);
+      if(data.length>limit || data[0]!==80 || data[1]!==75) return reject(Error('zip-header'));
+      notify(data.length,data.length);
+      resolve(data);
+    };
+    req.onerror=req.onabort=()=>reject(Error('download'));
+    req.ontimeout=()=>reject(Error('timeout-download'));
+    req.send();
+  });
 }
 // A local archive never supplies script code or a network origin.
 async function openZip(bytes,slot) {
@@ -251,7 +262,7 @@ async function zipSettings(bundle,guest=false) {
   const files=[...new Set(settings.getDefinedFiles())].filter(file=>typeof file==='string' && file);
   for(const [i,file] of files.entries()) {
     if(!guest && status!=='loading') throw Error('cancelled');
-    progress('解壓資源',i,files.length);
+    progress(tr('解壓資源','Unpacking'),i,files.length);
     const path=new URL(file,spec.url);
     if(path.origin!=='https://local.invalid') throw Error('zip-path');
     const item=map.get(decodeURIComponent(path.pathname.slice(1)).normalize('NFC'));
@@ -268,46 +279,29 @@ async function zipSettings(bundle,guest=false) {
   };
   return settings;
 }
-async function init(file,guestFile){
-  if(!file && !options.url && !options.zipBytes) {guide.removeAttribute('hidden');mark('guide');return}
-  let phase='manifest';
-  const limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
+async function init(){
+  let phase='download',limit;
   try {
-    let spec,bundle;
-    if(file || options.zipBytes) {
-      phase='zip';
-      progress('解析 ZIP');
-      const bytes=file?new Uint8Array(await file.arrayBuffer()):decodeZip(options.zipBytes);
-      bundle=await openZip(bytes,options.slot);
-      spec=bundle.spec;
-      if (spec.live2dPetCheck === 'v1') {
-        if (status!=='loading') return;
-        document.getElementById('zipCheck').style.display='inline';
-        guide.removeAttribute('hidden');
-        mark('zip-ok');
-        return;
-      }
-    }
-    else {
-      progress('讀取模型');
-      const res=await fetch(options.url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
-      if(!res.ok) throw Error('http-'+res.status);
-      const raw=await res.text();
-      if(raw.length>2e6)throw Error('manifest-size');
-      spec=JSON.parse(raw);spec.url=options.url;
-    }
+    const update=(done,total)=>progress(tr('下載模型','Downloading'),done,total);
+    update(0,0);
+    const bytes=await downloadModel(options.file,update);
+    phase='zip';
+    limit=setTimeout(()=>{if(status==='loading') fail('timeout-'+phase)},30000);
+    progress(tr('解析模型','Opening model'));
+    let bundle=await openZip(bytes,options.slot);
+    const spec=bundle.spec;
     const modern=typeof spec.FileReferences?.Moc==='string';
     const files=modern?spec.FileReferences:spec;
     if(!(modern?files.Moc:files.model)||!Array.isArray(modern?files.Textures:files.textures)) throw Error('format');
     const modelFile=modern?files.Moc:files.model;
     if(options.soyo || /(?:^|\/)soyo(?:[_.-]|$)/i.test(modelFile) || /\/039_[^/]+\//.test(spec.url)){
       petLines=soyoLines;
-      if(bundle) indexSoyoVoices(bundle.map);
+      indexSoyoVoices(bundle.map);
     }
     const motions=(modern?files.Motions:files.motions)||{};
     const idle=Object.keys(motions).find(k=>/^idle(?:\d+)?$/i.test(k));tapMotions=Object.keys(motions);
     phase='library';
-    progress('載入繪圖元件');
+    progress(tr('載入繪圖元件','Loading graphics'));
     await Promise.all([loadLib('pixi'),loadLib(modern?'c4':'c2')]);
     await loadLib(modern?'bridge4':'bridge2');
     if(status!=='loading') return;
@@ -319,9 +313,9 @@ async function init(file,guestFile){
     app.ticker.maxFPS=options.fps;
     // Keep only one render loop. Stop both model updates and drawing when offscreen.
     phase='model';
-    const source=bundle?await zipSettings(bundle):spec;
+    const source=await zipSettings(bundle);
     bundle=null;
-    progress('繪製模型');
+    progress(tr('繪製模型','Drawing model'));
     const model=await PIXI.live2d.Live2DModel.from(source,{
       autoInteract:false,autoUpdate:false, idleMotionGroup:idle,motionPreload:'IDLE'
     });
@@ -346,73 +340,12 @@ async function init(file,guestFile){
     app.render();
     canvas.hidden=false;guide.setAttribute('hidden','');
     mark(modern?'cubism-web':'cubism-2');visibility();
-    if(options.guest) guestNote('預載'+(options.soyo?'愛音':'爽世')+'…',35000);
-    if(guestFile) await window.petGuestDone(guestFile);
+    if(options.guest) preloadGuest();
   } catch(e) {
-    fail(/^(library-|http-|zip-|format$|manifest-size$|empty$)/.test(e.message)?e.message:phase);
+    fail(/^(library-|http-|timeout-|zip-|format$|manifest-size$|empty$)/.test(e.message)?e.message:phase);
   } finally {clearTimeout(limit)}
 }
-function chooseModels(){
-  const picker=document.getElementById('picker'),input=document.getElementById('zipFiles');
-  const solo=document.getElementById('solo'),ui=document.getElementById('homeUI');
-  const home=options.soyo?'soyo.zip':'anon.zip',guest=options.guest?.file;
-  const files=new Map();
-  const missing=()=>[home,guest].filter(name=>name&&!files.has(name)).join('、');
-  ui.classList.add('picking');
-  picker.hidden=false;
-  track.hidden=true;
-  document.title='Pet:picker';
-  progress('請選 '+missing());
-  function start(){
-    if(!files.has(home)||picker.hidden) return;
-    picker.hidden=true;
-    ui.classList.remove('picking');
-    track.hidden=false;
-    if(!files.has(guest)) options.guest=null;
-    init(files.get(home),files.get(guest));
-    files.clear();
-  }
-  input.onchange=()=>{
-    let error='';
-    for(const file of input.files){
-      const name=file.name.toLowerCase();
-      if(name!==home && name!==guest) continue;
-      if(!file.size || file.size>16777216){error=name+' 須為 1 B 至 16 MB';continue}
-      files.set(name,file);
-    }
-    input.value='';
-    if(!missing()) return start();
-    solo.hidden=!files.has(home);
-    progress(error||'請選 '+missing());
-  };
-  solo.onclick=start;
-}
-if(options.picker) chooseModels();
-else if(options.loadProblem) fail('local');
-else if(options.pendingZip || options.zipBytes){
-  let received=0,started=false,timeout;
-  const archive=document.getElementById('archive');
-  function resetTimeout(){
-    clearTimeout(timeout);
-    timeout=setTimeout(()=>{if(status==='loading') fail('timeout-transfer')},30000);
-  }
-  progress('讀取 ZIP');
-  resetTimeout();
-  window.petZipChunk=function(c,count){
-    if(started || status!=='loading') return;
-    if(count) options.zipBytes=count;
-    archive.appendChild(document.createTextNode(c));
-    received+=c.length;
-    progress('傳送 ZIP',received,4*Math.ceil(options.zipBytes/3));
-    resetTimeout();
-  };
-  window.petZipDone=function(){
-    if(started || status!=='loading') return;
-    started=true;
-    clearTimeout(timeout);
-    if(!options.zipBytes) return fail('zip-length');
-    init();
-  };
-} else init();
+selectLanguage();
+init();
 </script>
 </body></html>

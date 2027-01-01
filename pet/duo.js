@@ -5,7 +5,6 @@ const customScenes=__CUSTOM_SCENES__;
 const voiceRoot='https://raw.githubusercontent.com/siesta9650/jinsb-source/main/pet/voices/v040/';
 let remaining=[];
 let homeActor=null, visitor=null, scene=null, previousScene=-1;
-let pendingArchive=document.createElement('div'), guestBytes=0, receivedGuest=0;
 let noticeTimer=null, guestState='waiting';
 const speaker=document.getElementById('speaker');
 function guestNote(text,ms=1200){
@@ -18,27 +17,19 @@ function guestNote(text,ms=1200){
 window.petGuestFailed=function(){
   if(visitor || guestState==='failed') return;
   guestState='failed';
-  pendingArchive=null;
   document.title='Pet:guest-error';
-  guestNote('預載失敗 · 單人模式',2600);
+  guestNote(tr('預載失敗 · 單人模式','Guest unavailable'),2600);
 };
-window.petGuestChunk=function(chunk,n){
-  if(!options.guest || guestState!=='waiting') return;
-  if(!Number.isInteger(n) || n<1 || n>16777216 || (guestBytes && guestBytes!==n) ||
-      receivedGuest+chunk.length>4*Math.ceil(n/3)) return window.petGuestFailed();
-  guestBytes=n;
-  receivedGuest+=chunk.length;
-  pendingArchive.appendChild(document.createTextNode(chunk));
-  guestNote('預載'+(options.soyo?'愛音':'爽世')+' '+Math.floor(receivedGuest*100/(4*Math.ceil(n/3)))+'%',30000);
-};
-window.petGuestDone=async function(file){
+async function preloadGuest(){
   if(!options.guest || !avatar || guestState!=='waiting') return;
   guestState='loading';
-  const timeout=setTimeout(window.petGuestFailed,30000);
-  let model;
+  let model,timeout;
+  const name=()=>options.soyo?tr('愛音','Anon'):tr('爽世','Soyo');
   try {
-    const bytes=file?new Uint8Array(await file.arrayBuffer()):decodeZip(guestBytes,pendingArchive);
-    pendingArchive=null;
+    const update=(done,total)=>guestNote(tr('預載','Loading ')+name()+(total?' '+Math.floor(done*100/total)+'%':'…'),65000);
+    update(0,0);
+    const bytes=await downloadModel(options.guest.file,update);
+    timeout=setTimeout(window.petGuestFailed,30000);
     const bundle=await openZip(bytes,options.guest.slot);
     const files=bundle.spec.FileReferences || bundle.spec;
     const motions=files.Motions || files.motions || {};
@@ -66,7 +57,7 @@ window.petGuestDone=async function(file){
     visitor=guest;
     guestState='ready';
     document.title='Pet:duo-ready';
-    guestNote((options.soyo?'愛音':'爽世')+'已就緒');
+    guestNote(name()+tr('已就緒',' ready'));
   } catch(e){
     if(model){ app.stage.removeChild(model);model.destroy(); }
     window.petGuestFailed();

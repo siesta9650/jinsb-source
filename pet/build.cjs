@@ -52,11 +52,19 @@ function compile() {
     })};
   });
   if(!custom.length || new Set(custom.map(s=>s.id)).size!==custom.length) throw Error('Invalid custom scenes');
-  const template = read('view.html').replace('__DIALOGUE__', () => read('dialogue.js'))
+  const translations=JSON.parse(read('en.json'));
+  const audio=[...anon,...soyo].map(row=>row[1].split('/').pop())
+    .concat(custom.flatMap(s=>s.turns.map(t=>t.clip)));
+  if(new Set(audio).size!==audio.length || audio.some(key=>typeof translations[key]!=='string'||!translations[key].trim()))
+    throw Error('Missing English subtitle or duplicate audio name');
+  const template = read('view.html')
+    .replace('__LANGUAGE__',()=>read('language.js'))
+    .replace('__TRANSLATIONS__',()=>JSON.stringify(translations).replace(/</g,'\\u003c'))
+    .replace('__DIALOGUE__', () => read('dialogue.js'))
     .replace('__DUO__',()=>read('duo.js'))
     .replace('__CUSTOM_SCENES__',()=>JSON.stringify(custom).replace(/</g,'\\u003c'))
     .replace('__SCENES__',()=>JSON.stringify(scenes).replace(/</g,'\\u003c'));
-  if (/__(?:CUSTOM_SCENES|SCENES|DUO|DIALOGUE)__/.test(template)) throw Error('Incomplete dialogue template');
+  if (/__(?:CUSTOM_SCENES|SCENES|DUO|DIALOGUE|LANGUAGE|TRANSLATIONS)__/.test(template)) throw Error('Incomplete dialogue template');
   const soyoData=serializeLines(soyo,'pet/soyo.json');
   if(soyo.some(([text,audio,motion]) => !text ||
     !audio.startsWith('https://haneoka.org/runtime/intl/cri/sound/') ||
@@ -77,7 +85,7 @@ if (require.main === module) {
   else source.packages[n] = pkg;
   const note = '、Live2D 透明桌寵';
   if (!source.description.includes(note)) source.description += note;
-  fs.writeFileSync(path.join(dir, '../source.json'), JSON.stringify(source, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, '../source.json'), JSON.stringify(source, null, 1) + '\n');
   console.log(source.packages.map(p => p.id + ' ' + p.version));
 }
 module.exports = compile;

@@ -58,12 +58,13 @@ function fitDialogue(){
   layer.style.transform='translateX('+r.home+'px) scale('+Math.min(r.width/w,innerHeight/h)+')';
   const topLimit=Math.ceil(h*.52);
   const maxHeight=h-topLimit-5;
-  for(let size=13;size>=10;size--){
+  const english=layer.classList.contains("en");
+  for(let size=13;size>=(english?9:10);size--){
     const compact=size<13;
     const pad=compact ? 5 : 8;
     bubble.style.padding=pad+'px '+(pad+1)+'px';
     textBox.style.fontSize=size+'px';
-    textBox.style.lineHeight=Math.ceil(size*(compact?1.24:1.38))+'px';
+    textBox.style.lineHeight=Math.ceil(size*(compact?(english?1.2:1.24):1.38))+'px';
     textBox.style.maxHeight=Math.max(13,maxHeight-2*pad-2)+'px';
     if(textBox.scrollHeight<=textBox.clientHeight && textBox.scrollWidth<=textBox.clientWidth) break;
   }
@@ -127,7 +128,7 @@ function finishIfReady(line){
     line.hold=setTimeout(()=>advanceScene(line),line.silent?2100:line.turn.clip?350:1050);
     return;
   }
-  const delay=line.silent ? Math.max(2400,line.chars.length*105) : 1400;
+  const delay=line.silent ? Math.max(2400,line.chars.length*(line.english?43:105)) : 1400;
   line.hold=setTimeout(()=>{
     if(current!==line) return;
     bubble.classList.remove('open');
@@ -159,7 +160,7 @@ function reveal(line){
     return;
   }
   const pause=/[。！？…，、～\n]/.test(glyph.textContent)?105:0;
-  line.type=setTimeout(()=>reveal(line),64+pause);
+  line.type=setTimeout(()=>reveal(line),(line.english?28:64)+pause);
 }
 function updateSpeechVolume(){
   const v=Math.max(0,Math.min(1,(options.volume??60)/100));
@@ -235,7 +236,9 @@ window.petTap=function(){
 function showLine([text,url,mood],actor,turn){
   const soyo=turn?turn.soyo:petLines===soyoLines;
   layer.classList.toggle('soyo',soyo);
-  speaker.textContent=soyo?'長崎爽世':'千早愛音';
+  text=caption(text,url);
+  speaker.textContent=soyo?tr('長崎爽世','Soyo Nagasaki'):tr('千早愛音','Anon Chihaya');
+  layer.classList.toggle('en',!!options.english);
   const groups=turn?[turn.motion]:tapMotions.filter(k=>k.startsWith(mood||'smile'));
   if(groups.length){
     const group=groups[Math.floor(Math.random()*groups.length)];
@@ -243,7 +246,7 @@ function showLine([text,url,mood],actor,turn){
     try { actor.expression(group); } catch(_) {}
   }
   const chars=segmenter?Array.from(segmenter.segment(text),x=>x.segment):Array.from(text);
-  const line=current={chars,index:0,turn,actor,abort:new AbortController()};
+  const line=current={chars,index:0,turn,actor,english:options.english,abort:new AbortController()};
   // Lay out the complete sentence once so line breaks stay fixed while typing.
   textBox.replaceChildren(...chars.map(ch=>{
     const span=document.createElement('span');
