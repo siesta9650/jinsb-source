@@ -29,6 +29,7 @@
 __TOOLBAR__
 __PHOTOS__
 __PREVIEW__
+__NATIVE_EDIT__
 __INK__
 __TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
@@ -43,6 +44,8 @@ __TEXT_INPUT__
         'snipFinishText:':['v24@0:8@16',finishNativeText],
         'snipOpenPreview:':['v24@0:8@16',openPreview],
         'snipHidePreview:':['v24@0:8@16',hidePreview],
+        'snipCloseMarkup:':['v24@0:8@16',closeMarkup],
+        'snipShareMarkup:':['v24@0:8@16',shareMarkup],
         'userContentController:didReceiveScriptMessage:':['v32@0:8@16@24',receiveInk],
         'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
@@ -54,6 +57,11 @@ __TEXT_INPUT__
     if (poll) { poll(); poll = null; }
     if (!s) return;
     s.preview=null;
+    s.handoff=null;
+    if (s.markup) {
+      optional(s.markup.controller,'dismissViewControllerAnimated:completion:',false,null);
+      s.markup=null;
+    }
     const restore = s.previousKey && optional(s.win, 'isKeyWindow');
     removeTextField(s);
     s.win.setHidden_(true);
@@ -472,6 +480,8 @@ __TEXT_INPUT__
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
+      if (s.handoff) { checkHandoff(s); return; }
+      if (s.markup) { checkMarkup(s); return; }
       if (s.preview) { maintainPreview(s); return; }
       if (s.share) {
         if (s.root.presentedViewController()) {
@@ -566,7 +576,7 @@ __TEXT_INPUT__
   }
   function openEditor() {
     if (!enabled || locked()) return false;
-    if (opening || (session && (session.web || session.share))) return true;
+    if (opening || (session && (session.web || session.share || session.markup))) return true;
     opening = true;
     try {
       close();
@@ -581,7 +591,7 @@ __TEXT_INPUT__
     } finally { opening = false; }
   }
   function pressed(button, orig) {
-    if (session?.preview) close();
+    if (session?.preview || session?.handoff) close();
     if (!enabled || tripleMode() || locked()) return orig();
     openEditor();
   }

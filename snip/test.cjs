@@ -13,7 +13,8 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
-                   textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true}={}){
+                   textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
+                   presentation='service',nativeMarkup=null,windowDelay=120}={}){
   const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -150,6 +151,7 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     UIDevice:objc({currentDevice:()=>objc({_playSystemSound_:value=>s.sounds.push(value)})}),
     SSUIService:editor&&alloc({init:()=>objc({showScreenshotUIForImage_options_:(image,options)=>{
       assert(options && options.defaults);s.edits.push(image);
+      presentScreenshot();
     }})}),
     SSUIServiceOptions:alloc({init:()=>({defaults:true})}),
     SBCombinationHardwareButtonActions:{instancesRespondToSelector_:key=>key==='performTakeScreenshotAction'},
@@ -208,7 +210,8 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
       imageWithIOSurface_:value=>value===surface?source:null,
       alloc:()=>({initWithImage_:()=>backing==='ui'?source:null})}),
     CIContext:objc({contextWithOptions_:()=>context,defaultRGBColorSpace:()=>missingSpace?null:1}),
-    UIApplication:{sharedApplication:()=>({connectedScenes:()=>({allObjects:()=>[scene]})})},
+    UIApplication:{sharedApplication:()=>objc({connectedScenes:()=>({allObjects:()=>[scene]}),
+      valueForKey_:key=>{ assert.equal(key,'screenCapturer'); return s.capturer }})},
     SBLockScreenManager:{respondsToSelector_:()=>true,
       sharedInstance:()=>({respondsToSelector_:()=>true,isUILocked:()=>s.locked})},
     UIColor:{clearColor:color,whiteColor:color,colorWithRed_green_blue_alpha_:color},
@@ -229,6 +232,56 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     WKWebViewConfiguration:alloc({init:()=>objc({userContentController:()=>controller})}),
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
+  // A successfully returned service call can still leave the screen unchanged.
+  // Simulate the system window independently from the image handoff.
+  function presentScreenshot(){
+    if(windowDelay==null)return;
+    timer(windowDelay/1000,()=>{s.systemVisible=true});
+  }
+  classes.SSScreenshotsWindow={};
+  const win=objc({isHidden:()=>!s.systemVisible,alpha:()=>s.transparent?0:1,
+    hasRemoteViewController:()=>!s.remoteMissing,isKindOfClass_:type=>type===classes.SSScreenshotsWindow});
+  objc(Object.assign(classes.UIWindow,{allWindowsIncludingInternalWindows_onlyVisibleWindows_:()=>[win]}));
+  if(presentation==='direct'||presentation==='noSurface'){
+    classes.SSScreenCapturerPresentationOptions=alloc({init:()=>objc({effectivePresentationMode:()=>17})});
+    s.capturer=objc({isKindOfClass_:type=>type===classes.SSScreenCapturer,screenshotsWindow:()=>win,
+      _environmentDescriptionFromImage_:image=>{
+        s.env=objc({image,imageSurface:()=>presentation==='direct'?surface:null,
+          setPresentationMode_:n=>s.mode=n,setSkipShutterSound_:v=>s.skipSound=v,
+          setCanAutosaveToFiles_:v=>s.autosave=v});
+        return s.env;
+      },
+      preheatWithPresentationOptions_:opts=>s.preheated=opts.effectivePresentationMode(),
+      _sendEnvironmentDescription_withCompletion_:(env,done)=>{
+        s.sent=env;s.edits.push(env.image);done();presentScreenshot();
+      }
+    });
+  }
+  if(nativeMarkup){
+    const nav=objc({setLeftBarButtonItem_:v=>s.markupClose=v,setRightBarButtonItem_:v=>s.markupShare=v,
+      setTitle_:v=>s.navTitle=v});
+    const builtIn=nativeMarkup==='builtIn';
+    const markup=objc({setImage_:image=>s.markupImage=image,view:()=>view,
+      viewIfLoaded:()=>objc({window:()=>s.visible&&nativeMarkup!=='blank'?win:null}),
+      navBar:()=>builtIn?objc({isHidden:()=>false}):null,navItem:()=>nav,navigationItem:()=>nav,
+      contentViewController:()=>nativeMarkup==='empty'?null:{},setAnnotationEditingEnabled_:v=>s.editable=v,
+      setToolbarHidden_:v=>s.toolbarHidden=v, setShowShareButtonInToolbar_:noop,
+      presentedViewController:()=>s.markupSheet,
+      presentViewController_animated_completion_:sheet=>{s.markupSheet=sheet;s.shares.push(sheet.image)},
+      dismissViewControllerAnimated_completion_:()=>s.markupSheet=null,
+      dataRepresentationEmbeddingSourceImageAndEditModel_error_:(embed,error)=>{
+        s.embedSource=embed;
+        if(nativeMarkup==='exportError')return null;
+        return {...s.markupImage.data,extraMarkup:true};
+      }});
+    classes.MarkupViewController={instancesRespondToSelector_:key=>markup.respondsToSelector_(key),
+      alloc:()=>({init:()=>markup})};
+    classes.UINavigationController=alloc({initWithRootViewController_:vc=>{s.navigation=vc;return root}});
+    classes.UIBarButtonItem=alloc({initWithBarButtonSystemItem_target_action_:(icon,owner,sel)=>{
+      const item=objc({icon,isEqual_:o=>item===o,tap:()=>s.methods[sel][1](owner,noop,item)});
+      return item;
+    }});
+  }
   if(textInput){
     s.focusAttempts=0;s.reloads=0;
     if(classesAvailable)classes.UIViewController=alloc({init:()=>objc({
@@ -279,6 +332,9 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     return item;
   };
   if(material){
+    classes.UIActivityIndicatorView=alloc(objc({initWithActivityIndicatorStyle_:()=>toolbarObj({
+      setColor_:noop,startAnimating:()=>s.spinners=(s.spinners||0)+1
+    })}));
     classes.UISwipeGestureRecognizer=alloc({initWithTarget_action_:(owner,sel)=>{
       const g=objc({isEqual_:v=>g===v,setDirection_:v=>{g.direction=v},fire:()=>s.methods[sel][1](owner,noop,g)});
       return g;
@@ -491,7 +547,9 @@ for(const action of ['copy','share','ocr','save','both']){
   assert.deepEqual(s.draws[1],[-20,-40,786,1704]);
   assert.deepEqual(s.writes[0].data.first,[20,40]);assert.deepEqual(s.writes[0].data.last,[219,139]);
 }
-assert(!/performTakeScreenshotAction\(|_sendEnvironmentDescription|_saveImageToPhotoLibrary|PHAsset\.fetch|requestImageDataForAsset/.test(pkg.script));
+// No stock capture, native auto-save path, Photos reads, or interception of
+// system saves. Only the presentation-only selector may send a saved image.
+assert(!/performTakeScreenshotAction\(|_sendEnvironmentDescription(?!:withCompletion:)|savingImageToPhotos|_saveImageToPhotoLibrary|PHAsset\.fetch|requestImageDataForAsset/.test(pkg.script));
 console.log('PASS frozen frame, region/full exports, copy & share crop identity, text-only Vision, no implicit Photos writes, policy/lock/cancel/gesture gates, rotation and fallback images');
 for(const action of ['save','both'])for(const full of [false,true]){
   const s=simulate({renderer:'ok',backing:'ss',photoStatus:full?4:3});
@@ -671,7 +729,7 @@ for(const event of ['swipe','timeout','lock','turn','disable','new','stock','una
   if(event==='disable')s.enable(false);
   if(event==='new')s.press();
   if(event==='stock'){s.trigger=trigger;s.change();assert.equal(s.press(),57)}
-  if(event==='unavailable'){button.tap();assert.match(s.toast,/無法開啟系統編輯器/)}
+  if(event==='unavailable'){button.tap();s.tick(50);assert.match(s.toast,/無法開啟系統編輯器/)}
   s.tick(event==='timeout'?6000:400);
   button.tap();
   assert.equal(s.edits.length,0);assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
@@ -688,8 +746,83 @@ for(const event of ['swipe','timeout','lock','turn','disable','new','stock','una
 }
 {
   const s=simulate({renderer:'ok',material:'glass',decodeInk:layer});
-  s.begin();s.post('1:'+packet);s.tick(450);s.buttons.at(-1).tap();
+  s.begin();s.post('1:'+packet);s.tick(450);s.buttons.at(-1).tap();s.tick(300);
   assert.equal(s.edits[0].data.ink,'layer');
   assert.equal(s.edits[0],s.photos[0]);assert.equal(s.edits[0],s.writes[0]);
 }
 console.log('PASS 0.4.3 sound, thumbnail, native image handoff, swipe, lock, timeout, failure, new capture and stock action isolation');
+
+function savedTap(opts={}){
+  const s=simulate({renderer:'ok',material:'glass',nativeMarkup:'nav',...opts});
+  s.begin();s.action('save:25,71,679,559');
+  const button=s.buttons.at(-1);
+  button.tap();button.tap();
+  assert.equal(s.spinners,1);
+  return s;
+}
+for(const presentation of ['direct','service','noSurface']){
+  const s=savedTap({presentation,windowDelay:950});
+  s.tick(500);
+  assert.deepEqual(s.edits,[s.photos[0]]);
+  assert(!s.log.some(x=>x.includes('視窗已顯示')));
+  if(presentation==='direct'){
+    assert.equal(s.sent,s.env);assert.equal(s.sent.image,s.photos[0]);
+    assert.equal(s.skipSound,true);assert.equal(s.autosave,false);
+    assert.equal(s.mode,s.preheated);assert.equal(s.mode,17);
+  }else assert(!s.sent);
+  s.tick(2300);
+  assert(s.log.some(x=>x.includes('視窗已顯示')),s.log.join('\n'));
+  assert(!s.markupImage);assert.equal(s.captures,1);assert.equal(s.photos.length,1);
+  assert.equal(s.sounds.length,1);assert(!s.visible);
+}
+// Reproduce 0.4.3: the system call returns normally but no window appears.
+for(const nativeMarkup of ['nav','builtIn','exportError']){
+  const s=savedTap({windowDelay:null,nativeMarkup});
+  s.tick(1200);assert(!s.markupImage);s.tick(800);
+  assert.equal(s.markupImage,s.photos[0],s.log.join('\n'));
+  assert.deepEqual(s.markupImage.data.first,[25,71]);
+  assert.equal(s.markupImage.data.width,679);assert.equal(s.markupImage.data.height,559);
+  assert.equal(s.sounds.length,1);assert(!s.shares.length);
+  assert(s.editable);assert.equal(s.toolbarHidden,false);
+  assert.equal(!!s.navigation,nativeMarkup!=='builtIn');
+  assert(s.visible);assert.equal(s.windowLevel,0);
+  s.markupShare.tap();s.markupShare.tap();
+  assert.equal(s.embedSource,false);
+  if(nativeMarkup==='exportError'){
+    assert.equal(s.shares.length,0);assert.match(s.navTitle,/無法輸出/);
+  }else{
+    assert.equal(s.shares.length,1);assert(s.shares[0].data.extraMarkup);
+    assert.deepEqual(s.shares[0].data.first,[25,71]);
+  }
+  s.markupClose.tap();assert(!s.visible);
+  assert.equal(s.captures,1);assert.equal(s.photos.length,1);assert.equal(s.reads,0);
+}
+for(const event of ['lock','disable','next','earlyLock','earlyNext','closeMarkup']){
+  const s=savedTap({windowDelay:null});
+  if(!event.startsWith('early'))s.tick(event==='closeMarkup'?2300:700);
+  if(event==='disable')s.enable(false);
+  else if(/next/i.test(event))s.press();
+  else s.lockComplete();
+  s.tick(3100);
+  if(event==='closeMarkup'){assert(s.markupImage);s.markupShare.tap();assert.equal(s.shares.length,0)}
+  else assert(!s.markupImage);
+  assert.equal(s.edits.length,event.startsWith('early')?0:1);
+  assert.equal(s.visible,/next/i.test(event));
+  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
+}
+for(const state of ['transparent','remoteMissing','unavailable','empty','blank','flash','existing']){
+  const s=savedTap({editor:state!=='unavailable',windowDelay:state==='empty'||state==='blank'?null:40,
+    nativeMarkup:state,language:'English'});
+  s[state]=true;
+  if(state==='flash'){s.tick(180);s.systemVisible=false}
+  if(state==='existing')s.systemVisible=true;
+  s.tick(5100);
+  if(state==='empty'||state==='blank'){
+    assert.match(s.toast,/Editor unavailable/);assert(!s.editable);
+  }else{
+    assert(s.editable);assert.equal(s.markupImage,s.photos[0]);
+  }
+  assert(!s.log.some(x=>x.includes('視窗已顯示')));
+  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
+}
+console.log('PASS 0.4.4 native presentation, silent service, MarkupUI fallback, export, duplicate taps, dismissal and stale handoffs');

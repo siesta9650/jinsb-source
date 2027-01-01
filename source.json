@@ -1,7 +1,7 @@
 {
  "name": "Ting's Tweaks",
  "icon": "icon.png",
- "description": "MyGO!!!!! 與 Ave Mujica 主題、Live2D 桌寵和 jinsb 實用工具。\nMyGO!!!!! and Ave Mujica themes, Live2D pets, and utilities for jinsb.",
+ "description": "MyGO!!!!! 與 Ave Mujica 主題、Live2D 桌寵「BanG Dream! it's Ayon!!」和 jinsb 實用工具。\nMyGO!!!!! and Ave Mujica themes, Live2D pets, and utilities for jinsb.",
  "packages": [
   {
    "id": "com.ting.mygotime",
@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.4.3",
+   "version": "0.4.4",
    "author": "ting",
    "section": "Utilities",
    "description": "框選或全螢幕截圖，支援畫筆、形狀、文字、馬賽克和 OCR。可儲存、複製或分享，存入照片後點左下角縮圖繼續編輯。\nCapture part of your screen or the whole display. Draw, add shapes and text, pixelate details, or copy text with OCR. Save, copy, or share your screenshot. Tap the thumbnail after saving to keep editing in iOS.",
-   "file": "packages/com.ting.snip-0.4.3.json",
-   "sha256": "7117419f6c65e0ba5a71651431c59b552d9ca5c906aca99111d3f89cb13180f2",
+   "file": "packages/com.ting.snip-0.4.4.json",
+   "sha256": "78ea38f67a54ff7c0d574c59174b59a5e1951c864d7d037832187ef094f321e7",
    "icon": "icons/com.ting.snip.png"
   }
  ]

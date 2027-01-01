@@ -56,7 +56,7 @@ function showSavedPreview(image,message,copyFailed) {
       optional(swipe,'setCancelsTouchesInView:',true);
       button.addGestureRecognizer_(swipe);
     }
-    s.preview={image,button,target,swipe,screenRect,width};
+    s.preview={image,button,target,swipe,screenRect,width,height};
     s.root.view().addSubview_(button);
     s.win.setHidden_(false);
     if (!s.reduced) {
@@ -92,18 +92,23 @@ function openPreview(owner,orig,button) {
   const s=session, p=s?.preview;
   if (!p || s.leaving || !optional(owner,'isEqual:',p.target) ||
       !optional(button,'isEqual:',p.button)) return;
-  close();
-  if (!enabled || locked()) return;
-  try {
-    // This request takes a UIImage. Never use the parameterless screenshot
-    // action here: that would capture the current screen a second time.
-    const service=cls('SSUIService').alloc().init();
-    if (!service || !service.respondsToSelector_('showScreenshotUIForImage:options:')) throw Error();
-    const options=cls('SSUIServiceOptions')?.alloc().init()||null;
-    service.showScreenshotUIForImage_options_(p.image,options);
-    log('Snip · 已送交原生截圖介面');
-  } catch (_) {
-    log('Snip · 系統截圖編輯器不可用');
-    toast('已儲存，無法開啟系統編輯器');
+  if (!enabled || locked()) { close(); return; }
+  log('Snip · 點擊已儲存縮圖');
+  s.preview=null;
+  s.end=Infinity;
+  s.handoff={image:p.image,deadline:now()+2000};
+  p.button.setUserInteractionEnabled_(false);
+  s.win.setUserInteractionEnabled_(false);
+  // Finish the touch event before presenting another controller.
+  after(0.03,()=>startHandoff(s));
+  // Keep a visible acknowledgement if the system takes a moment to open.
+  const spinner=optional(cls('UIActivityIndicatorView')?.alloc(),'initWithActivityIndicatorStyle:',100);
+  if (spinner) {
+    spinner.setFrame_([(p.width-36)/2,(p.height-36)/2,36,36]);
+    spinner.setBackgroundColor_(black());
+    spinner.setColor_(cls('UIColor').whiteColor());
+    spinner.layer().setCornerRadius_(18);
+    p.button.addSubview_(spinner);
+    spinner.startAnimating();
   }
 }
