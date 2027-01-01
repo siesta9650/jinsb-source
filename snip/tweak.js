@@ -1,4 +1,4 @@
-// Intercept only the OS screenshot command. No capture until an explicit editor action.
+// One in-memory snapshot per explicit screenshot key press. No automatic Photos export.
 (() => {
   'use strict';
   const editor = __EDITOR__;
@@ -6,7 +6,7 @@
   const clear = () => cls('UIColor').clearColor();
   const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const now = () => Date.now();
-  let enabled = false, toggle, session = null, poll = null, pending = null, replaying = false;
+  let enabled = false, toggle, session = null, poll = null, opening = false;
   function active() { return enabled && !!(pref('native') ?? true); }
   function locked() {
     const manager = cls('SBLockScreenManager');
@@ -14,18 +14,32 @@
     const lock = manager.sharedInstance();
     return !lock || !lock.respondsToSelector_('isUILocked') || !!lock.isUILocked();
   }
+  // Scope edge priority to the full-screen editor. Toasts and the share sheet
+  // keep their ordinary UIKit behavior.
+  let EditorController = null;
+  if (typeof newClass === 'function') {
+    try {
+      EditorController = newClass('TingSnipEditorController','UIViewController',{
+        'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
+        'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true]
+      });
+    } catch (_) {}
+  }
   function close() {
     const s = session;
     session = null;
     if (poll) { poll(); poll = null; }
     if (!s) return;
+    const restore = s.previousKey && optional(s.win, 'isKeyWindow');
     s.win.setHidden_(true);
     if (s.share) s.root.dismissViewControllerAnimated_completion_(false, null);
     if (s.image) s.image.setImage_(null);
     if (s.web) s.web.stopLoading();
+    s.input = null;
     s.win.setRootViewController_(null);
+    if (restore && !locked() && !optional(s.previousKey, 'isHidden')) optional(s.previousKey,'makeKeyWindow');
   }
-  function createWindow(frame, lifetime) {
+  function createWindow(frame, lifetime, role = 'toast') {
     close();
     const scenes = cls('UIApplication').sharedApplication().connectedScenes().allObjects();
     const scene = scenes.find(s => s.respondsToSelector_('screen') &&
@@ -33,7 +47,8 @@
     if (!scene) throw Error('沒有可用的螢幕視窗');
     const win = cls('UIWindow').alloc().initWithWindowScene_(scene);
     if (!win) throw Error('無法建立視窗');
-    const root = cls('UIViewController').alloc().init();
+    const controller = (role === 'editor' && EditorController) || cls('UIViewController');
+    const root = controller.alloc().init();
     const s = session = { win, root, frame, end: now() + lifetime };
     win.setHidden_(true);
     win.setOpaque_(false);
@@ -42,8 +57,13 @@
     root.view().setBackgroundColor_(clear());
     win.setRootViewController_(root);
     win.setFrame_(frame);
+    if (role !== 'toast') s.previousKey = optional(scene,'keyWindow');
+    if (role === 'editor') {
+      optional(root, 'setModalInPresentation:', true);
+      optional(root.view(), 'setExclusiveTouch:', true);
+    }
     whenGone(win, 'setHidden:', 1);
-    poll = every(0.12, checkUI);
+    poll = every(0.10, checkUI);
     return s;
   }
   function toast(message) {
@@ -68,33 +88,38 @@
     try { if (enabled && !locked()) toast(message); } catch (_) { close(); }
   }
 
-  // In live mode the WKWebView is transparent over the real screen. Only manual
-  // mode has a UIImage underneath. Neither mode needs CGImage to open the UI.
-  function edit(button, input) {
+  function fitImage(s) {
+    const [, , w, h] = s.frame, [iw,ih] = s.size;
+    const k = Math.min(w/iw, h/ih);
+    s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
+  }
+  function edit(input, captured) {
     close();
     if (!enabled || locked()) return;
-    if (!button && !input) { fail('請先拷貝截圖'); return; }
+    if (!input) { fail('請先拷貝截圖'); return; }
     const frame = screen.bounds();
-    const scale = Number(input ? input.scale() : screen.scale());
-    const size = (input ? input.size() : frame.slice(2)).map(v => Math.round(v * scale));
-    if (!size.every(v => Number.isFinite(v) && v > 0) || size[0]*size[1] > 16000000) {
+    const scale = Number(input.scale());
+    const size = input.size().map(v => Math.round(v * scale));
+    if (size.length !== 2 || !size.every(v => Number.isFinite(v) && v > 0) || size[0]*size[1] > 16000000) {
       fail('圖片尺寸過大或無效'); return;
     }
     const wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
-    const s = createWindow(frame, 90000);
+    const s = createWindow(frame, Infinity, 'editor');
     s.started = now();
-    s.button = button;
+    s.captured = captured;
     s.input = input;
     s.size = size;
     const view = s.root.view();
-    if (input) {
-      view.setBackgroundColor_(black());
-      s.image = cls('UIImageView').alloc().initWithImage_(input);
-      s.image.setHidden_(true);
-      s.image.setUserInteractionEnabled_(false);
-      view.addSubview_(s.image);
-    }
+    view.setBackgroundColor_(black());
+    s.image = cls('UIImageView').alloc().initWithImage_(input);
+    s.image.setUserInteractionEnabled_(false);
+    fitImage(s);
+    view.addSubview_(s.image);
+    s.win.setHidden_(false);
+    optional(s.win,'makeKeyWindow');
+    optional(s.root,'setNeedsUpdateOfScreenEdgesDeferringSystemGestures');
+    optional(s.root,'setNeedsUpdateOfHomeIndicatorAutoHidden');
     const cfg = config.alloc().init();
     const store = cls('WKWebsiteDataStore');
     if (store) cfg.setWebsiteDataStore_(store.nonPersistentDataStore());
@@ -102,7 +127,8 @@
     if (!web) { fail('無法建立框選介面'); return; }
     web.setOpaque_(false);
     web.setBackgroundColor_(clear());
-    if (web.respondsToSelector_('setUnderPageBackgroundColor:')) web.setUnderPageBackgroundColor_(clear());
+    optional(web,'setUnderPageBackgroundColor:',clear());
+    optional(web,'setAllowsBackForwardNavigationGestures:',false);
     const scroll = web.scrollView();
     scroll.setBackgroundColor_(clear());
     scroll.setContentInsetAdjustmentBehavior_(2);
@@ -110,7 +136,6 @@
     scroll.setBounces_(false);
     view.addSubview_(web);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size)), null);
-    s.win.setHidden_(false);
   }
 
   function validRect(rect, size) {
@@ -250,11 +275,12 @@
       throw Error('無法解碼截圖 · 可用介面 ' + support);
     }
     const {source, kind} = decoded;
-    const [ox,oy,w,h] = source.extent(), [sw,sh] = job.size;
+    const [ox,oy,w,h] = source.extent();
+    const [sw,sh] = job.size || [w,h];
     if (![ox,oy,w,h].every(Number.isFinite) || w <= 0 || h <= 0 || w*h > 16000000 ||
         Math.abs(w*sh - h*sw) > Math.max(w,h,sw,sh)) throw Error('截圖方向或比例已變更');
     // Map both edges, not just the width, so display zoom and rounding stay aligned.
-    const [x,y,rw,rh] = job.rect;
+    const [x,y,rw,rh] = job.rect || [0,0,w,h];
     const left = Math.round(x*w/sw), top = Math.round(y*h/sh);
     const right = Math.round((x+rw)*w/sw), bottom = Math.round((y+rh)*h/sh);
     const width = right-left, height = bottom-top;
@@ -283,12 +309,13 @@
     if (job.action === 'copy') {
       cls('UIPasteboard').generalPasteboard().setImage_(result.image);
       log('Snip · 已送到剪貼板');
-      toast('已複製選取範圍');
+      toast(job.full ? '已複製完整圖片' : '已複製選取範圍');
       return;
     }
     const sheet = cls('UIActivityViewController').alloc()
       .initWithActivityItems_applicationActivities_([result.image], null);
-    const s = createWindow(screen.bounds(), 90000);
+    if (!sheet) throw Error('無法建立分享選單');
+    const s = createWindow(screen.bounds(), 90000, 'share');
     const pop = sheet.popoverPresentationController();
     if (pop) {
       pop.setSourceView_(s.root.view());
@@ -297,44 +324,93 @@
     s.share = sheet;
     s.presentedAt = now();
     s.win.setHidden_(false);
+    optional(s.win,'makeKeyWindow');
     s.root.presentViewController_animated_completion_(sheet, true, null);
   }
 
-  function sameScreen(frame) {
-    return screen.bounds().slice(2).join() === frame.slice(2).join();
+  // Vision receives only a materialized crop. Do not put the source or an
+  // intermediate image on the pasteboard, even temporarily.
+  function recognize(image) {
+    if (!cls('VNRecognizeTextRequest') || !cls('VNImageRequestHandler')) {
+      const bundle = optional(cls('NSBundle'),'bundleWithPath:','/System/Library/Frameworks/Vision.framework');
+      optional(bundle,'load');
+    }
+    const Text = cls('VNRecognizeTextRequest'), Handler = cls('VNImageRequestHandler');
+    if (!Text || !Handler) throw Error('此裝置無法使用 Vision');
+    const pixels = optional(image,'CGImage');
+    if (!pixels) throw Error('無法讀取選區像素');
+    const request = Text.alloc().init();
+    if (!request) throw Error('無法建立辨識要求');
+    request.setRecognitionLevel_(0); // VNRequestTextRecognitionLevelAccurate
+    optional(request,'setUsesLanguageCorrection:',true);
+    optional(request,'setPreferBackgroundProcessing:',true);
+    const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
+    if (Array.isArray(supported)) {
+      const langs = ['zh-Hant','zh-Hans','en-US','ja-JP'].filter(lang => supported.includes(lang));
+      if (langs.length) optional(request,'setRecognitionLanguages:',langs);
+    }
+    optional(request,'setAutomaticallyDetectsLanguage:',true);
+    const handler = Handler.alloc().initWithCGImage_options_(pixels,{});
+    if (!handler || !handler.performRequests_error_([request],null)) throw Error('文字辨識未完成');
+    const lines = [];
+    for (const item of request.results() || []) {
+      const candidates = item.topCandidates_(1);
+      const text = candidates && candidates[0] && candidates[0].string();
+      if (typeof text === 'string' && text.trim()) lines.push(text.trim());
+    }
+    return lines.join('\n');
+  }
+  function resume(s, message) {
+    if (session !== s) return;
+    s.busy = false;
+    s.web.evaluateJavaScript_completionHandler_('window.resumeEditor('+JSON.stringify(message)+')',null);
+  }
+  function stillEditing(s) {
+    if (session !== s) return false;
+    if (!enabled || locked() || /:cancel$/.test(s.web.title() || '')) { close(); return false; }
+    return true;
   }
   function commit(s, action, rect) {
-    if (!validRect(rect, s.size)) {
-      s.web.evaluateJavaScript_completionHandler_('window.resumeEditor("請重新框選")', null);
-      return;
-    }
-    const job = {action, rect, size:s.size, frame:s.frame, live:!!s.button, phase:'hide'};
-    close();
-    if (s.input) {
-      finish(job, render(s.input, job));
-      return;
-    }
-    const button = s.button;
-    pending = job;
-    // Wait for the overlay removal to reach the display. Never keep orig() past
-    // its callback, or retry a screenshot if the system does not return an image.
-    after(0.10, () => {
-      if (pending !== job) return;
-      if (!active() || locked() || !sameScreen(job.frame)) { pending = null; return; }
-      job.phase = 'capture';
-      job.deadline = now() + 1800;
-      after(1.9, () => {
-        if (pending !== job || job.phase !== 'capture') return;
-        pending = null;
-        fail('未收到截圖，請檢查系統預覽');
-      });
+    if (s.busy) return;
+    if (!validRect(rect, s.size)) { resume(s,'請重新框選'); return; }
+    s.busy = true;
+    const full = rect[2] === s.size[0] && rect[3] === s.size[1];
+    const job = {action,rect,size:s.size,live:s.captured,full};
+    // Give WebKit a frame for the progress label. Keep native calls on the
+    // host thread and re-check cancel/lock before touching the pasteboard.
+    after(0.03, () => {
+      if (!stillEditing(s)) return;
+      let result;
       try {
-        replaying = true;
-        button.performTakeScreenshotAction();
+        result = full && s.captured ? {image:s.input} : render(s.input,job);
+        if (full && s.captured) log('Snip · 全螢幕 ' + action + ' ' + s.size.join('×'));
       } catch (_) {
-        pending = null;
-        fail('無法執行系統截圖');
-      } finally { replaying = false; }
+        log('Snip · 選區繪製失敗');
+        resume(s,'無法裁切，請重新框選');
+        return;
+      }
+      if (action === 'ocr') {
+        let text;
+        try { text = recognize(result.image); }
+        catch (_) {
+          log('Snip · Vision 辨識失敗');
+          resume(s,'辨識失敗，請再試一次');
+          return;
+        }
+        if (!text) { resume(s,'找不到文字，請重新框選'); return; }
+        after(0.05, () => {
+          if (!stillEditing(s)) return;
+          try { cls('UIPasteboard').generalPasteboard().setString_(text); }
+          catch (_) { resume(s,'無法複製文字'); return; }
+          log('Snip · 已複製辨識文字');
+          close();
+          toast('已複製辨識文字');
+        });
+        return;
+      }
+      if (!stillEditing(s)) return;
+      close();
+      try { finish(job,result); } catch (_) { fail('無法輸出選區'); }
     });
   }
   function checkUI() {
@@ -354,101 +430,110 @@
         return;
       }
       if (!s.web) return;
-      if (!sameScreen(s.frame)) { close(); return; }
-      if (!s.ready && now() - s.started > 5000) { fail('框選介面載入逾時'); return; }
+      const frame = screen.bounds();
+      if (frame[2]>0 && frame[3]>0 && frame.join() !== s.frame.join()) {
+        s.frame = frame;
+        s.win.setFrame_(frame);
+        s.web.setFrame_(frame);
+        fitImage(s);
+      }
+      if (!s.ready && now() - s.started > 6000) { fail('框選介面載入逾時'); return; }
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
-      const match = /^Snip:\d+:(cancel|layout|copy|share)(?::([\d.,-]+))?$/.exec(title);
+      const match = /^Snip:\d+:(cancel|layout|copy|share|ocr)(?::([\d.,-]+))?$/.exec(title);
       if (!match) return;
       const action = match[1];
       if (action === 'cancel') { close(); return; }
       const rect = (match[2] || '').split(',').map(Number);
       if (action === 'layout') {
         if (rect.length !== 4 || !rect.every(Number.isFinite) || rect[2] <= 0 || rect[3] <= 0) return;
-        if (s.image) {
-          s.image.setFrame_(rect);
-          s.image.setHidden_(false);
-        }
-        if (!s.ready) log('Snip · ' + (s.button ? '即時框選' : '手動框選') + '已就緒');
+        s.image.setFrame_(rect);
+        if (!s.ready) log('Snip · ' + (s.captured ? '定格' : '手動') + '框選已就緒');
         s.ready = true;
-      } else if (s.ready) commit(s, action, rect);
+      } else {
+        // A quick tap can replace the layout title before the first poll.
+        s.ready = true;
+        commit(s, action, rect);
+      }
     } catch (_) { fail('框選失敗，請重試'); }
   }
 
-  function pressed(button, orig) {
-    if (replaying || !active() || locked() || (session && session.share)) return orig();
-    if (pending || (session && session.web)) return;
-    const opening = pending = {phase:'opening'};
-    after(0.01, () => {
-      if (pending !== opening) return;
-      pending = null;
-      if (!active() || locked()) return;
-      try { edit(button, null); } catch (_) { fail('無法開啟即時框選'); }
-    });
+  function captureAllowed() {
+    const check = optional(cls('SSScreenCaptureAbilityCheck'),'abilityCheck');
+    const allowed = optional(check,'isAbleToTakeScreenshots');
+    const profile = optional(cls('MCProfileConnection'),'sharedConnection');
+    const permitted = optional(profile,'isScreenShotAllowed');
+    // Respect screen capture policy. No raw display reads if the service is
+    // unavailable or denies the request.
+    return (allowed != null || permitted != null) && (allowed == null || !!allowed) &&
+      (permitted == null || !!permitted);
   }
-  // iOS can pass the original UIImage separately from the preview. Associate
-  // only the exact environment returned for our request, never the next save.
-  const recent = new Set();
-  function track(environment, image) {
-    if (!environment) return;
-    const entry = {environment, image};
-    recent.add(entry);
-    after(5, () => recent.delete(entry));
-  }
-  function matching(environment) {
-    if (!environment || !recent.size) return null;
-    for (const entry of recent) {
-      if (entry.environment === environment || optional(entry.environment, 'isEqual:', environment)) return entry;
+  function snapshot() {
+    // ScreenshotServices returns a UIImage or a wrapper around it. Use its
+    // main-display snapshot only, never the automatic save/presentation flow.
+    const factory = cls('SSScreenSnapshotter');
+    let taker = optional(factory,'snapshotterForScreen:',screen);
+    const main = cls('SSMainScreenSnapshotter');
+    if (!taker && main && main.instancesRespondToSelector_('initWithScreen:')) {
+      taker = main.alloc().initWithScreen_(screen);
     }
-    return null;
-  }
-  function sending(self, orig, environment, image) {
-    const entry = matching(environment);
-    if (!entry) return orig();
-    if (!optional(image, 'isKindOfClass:', cls('UIImage'))) {
-      log('Snip · 系統傳送未另附 UIImage');
-      return orig();
-    }
-    // Keep the environment and completion block. On failure there is no
-    // separate image to save to Photos.
-    log('Snip · 系統傳送' + (entry.image ? '使用選區' : '略過原圖'));
-    return orig(environment, entry.image);
-  }
-  function saving(self, orig, image, environment) {
-    const entry = matching(environment);
-    if (!entry) return orig();
-    if (!entry.image) return; // No automatic full-size save on a failed crop.
-    log('Snip · 系統儲存使用選區');
-    return orig(entry.image, environment);
-  }
-  function captured(self, orig, image) {
-    const job = pending;
-    if (!job || job.phase !== 'capture' || !active() || now() > job.deadline ||
-        !image || locked() || !sameScreen(job.frame)) return orig();
-    job.phase = 'output';
     let result;
-    try { result = render(image, job); }
-    catch (e) {
-      pending = null;
-      log('Snip · 轉換失敗 ' + String(e.message || '').slice(0,60));
-      // iOS still needs a valid environment. Keep its preview available, but
-      // don't export the original to the clipboard, share sheet or photo save.
-      const value = orig();
-      track(value, null);
-      after(0.2, () => { if (enabled && !session && !pending) fail('裁切失敗，請取消系統預覽'); });
-      return value;
+    if (taker && taker.respondsToSelector_('takeScreenshot')) {
+      result = taker.takeScreenshot();
+    } else {
+      const Snap = cls('SSSnapshotter'), Options = cls('SSScreenCapturerScreenshotOptions');
+      if (!Snap || !Options || !Snap.instancesRespondToSelector_('_captureScreen:withScreenshotOptions:')) {
+        throw Error('沒有可用的單次快照介面');
+      }
+      result = Snap.alloc().init().call('_captureScreen:withScreenshotOptions:',screen,Options.alloc().init());
     }
-    const value = orig(result.image);
-    track(value, result.image);
-    after(0.18, () => {
-      if (pending !== job) return;
-      pending = null;
-      if (!active() || locked()) return;
-      try { finish(job,result); }
-      catch (_) { fail('無法輸出選區'); }
-    });
-    return value;
+    const display = optional(result,'screen');
+    if (display && !display.isEqual_(screen)) throw Error('快照螢幕不符');
+    const image = optional(result,'image') || result;
+    if (!optional(image,'isKindOfClass:',cls('UIImage'))) throw Error('系統未回傳截圖');
+    // Materialize even a surface-backed screenshot before the editor opens.
+    // Later edits and full-screen actions reuse only this frozen bitmap.
+    return render(image,{live:true,action:'freeze'}).image;
+  }
+  function pressed(button, orig) {
+    if (!active() || locked()) return orig();
+    if (opening || (session && (session.web || session.share))) return;
+    opening = true;
+    try {
+      close();
+      if (!captureAllowed()) { fail('系統不允許截圖'); return; }
+      const frozen = snapshot();
+      if (active() && !locked()) edit(frozen,true);
+    } catch (e) {
+      log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));
+      fail('無法取得畫面，未儲存截圖');
+    } finally { opening = false; }
+  }
+
+  // Only match navigation gestures on the main display's system gesture
+  // view while the editor is visible. Never disable a recognizer globally.
+  function allowGesture(view, orig, recognizer) {
+    if (!session || !session.web || !enabled || !recognizer) return orig();
+    let block = false;
+    try {
+      const host = optional(view,'window') || view;
+      const display = optional(host,'screen');
+      if (display && display.isEqual_(screen) && !session.win.isHidden() && !locked()) {
+        const name = [optional(recognizer,'class'),optional(recognizer,'name'),
+          optional(optional(recognizer,'delegate'),'class')].join(' ');
+        const edge = Number(optional(recognizer,'edges'));
+        const navigation = /HomeGesture|HomeAffordance|FluidSwitcher|SwitcherEdge|NotificationCenter|CoverSheet(Presentation|Sliding|Pan)|ControlCenter.*(Pan|Pull|Gesture)/i;
+        const screenPan = (edge === 1 || edge === 4) && /Pan|Swipe/i.test(name);
+        block = (screenPan || navigation.test(name)) &&
+          !/Accessibility|VoiceOver|Assistive|Emergency|SOS|LockButton/i.test(name);
+        if (block && !session.edgeSeen) {
+          session.edgeSeen = true;
+          log('Snip · 框選中已攔下邊緣手勢');
+        }
+      }
+    } catch (_) {}
+    return block ? false : orig();
   }
   function listen(name, selector, callback) {
     try {
@@ -457,31 +542,32 @@
         typeof hook === 'function' && hook(name, selector, callback) !== false);
     } catch (_) { return false; }
   }
-  // Keep stock behavior when either endpoint isn't available. No raw volume,
-  // lock, SOS or unrelated input handlers are changed.
-  const output = listen('SSScreenCapturer', '_environmentDescriptionFromImage:', captured);
-  const ready = output && cls('CIImage') && cls('CIContext') && cls('WKWebView') &&
-    listen('SBCombinationHardwareButtonActions', 'performTakeScreenshotAction', pressed);
-  const send = ready && listen('SSScreenCapturer', '_sendEnvironmentDescription:savingImageToPhotos:withCompletion:', sending);
-  const save = ready && listen('SSScreenCapturer', '_saveImageToPhotoLibrary:environmentDescription:', saving);
-  log('Snip · __VERSION__ 截圖鍵 ' + Number(!!ready) + ' 影像 ' + Number(output) +
-    ' 傳送 ' + Number(!!send) + ' 儲存 ' + Number(!!save) + ' 繪圖 ' + Number(canDraw));
+  const ready = !!cls('CIImage') && !!cls('CIContext') && !!cls('WKWebView') &&
+    listen('SBCombinationHardwareButtonActions','performTakeScreenshotAction',pressed);
+  const edges = ['UISystemGestureView','_UISystemGestureWindow'].map(name =>
+    ready && listen(name,'gestureRecognizerShouldBegin:',allowGesture));
+  const shots = ['SSScreenSnapshotter','SSMainScreenSnapshotter','SSSnapshotter',
+    'SSScreenCaptureAbilityCheck','MCProfileConnection'].map(name=>Number(!!cls(name))).join('');
+  log('Snip · __VERSION__ 截圖鍵 ' + Number(ready) + ' 快照 ' + shots +
+    ' 手勢 ' + edges.map(Number).join('') + ' 繪圖 ' + Number(canDraw));
+  if (typeof onPost === 'function') {
+    try { onPost('com.apple.springboard.lockcomplete', close); } catch (_) {}
+  }
   onPrefs(() => {
-    if (!active()) { pending = null; recent.clear(); close(); }
+    if (!active() && session && session.captured) close();
     const flag = !!pref('open');
     if (!enabled || flag === toggle) return;
     toggle = flag;
-    pending = null;
-    if (locked()) return;
+    if (locked() || (session && session.web)) return;
     try {
       const board = cls('UIPasteboard').generalPasteboard();
-      edit(null, board.hasImages() ? board.image() : null);
+      edit(board.hasImages() ? board.image() : null,false);
     } catch (_) { fail('無法開啟目前圖片'); }
   });
   function enable(on) {
     enabled = !!on;
     toggle = !!pref('open');
-    if (!enabled) { pending = null; recent.clear(); close(); }
+    if (!enabled) close();
   }
   onSwitch(enable);
   enable(true);

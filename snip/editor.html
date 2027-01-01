@@ -5,8 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Snip:loading</title>
 <style>
-*{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-:root{font:15px -apple-system,BlinkMacSystemFont,sans-serif;color:white;--blue:#4ec6ff;--panel:rgba(29,32,40,.97)}
+*{box-sizing:border-box;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+:root{font:15px -apple-system,BlinkMacSystemFont,sans-serif;color:white;--blue:#4ec6ff;--panel:rgba(25,29,38,.95)}
 html,body,main{position:fixed;inset:0;margin:0;overflow:hidden;background:transparent}
 #stage{position:absolute;cursor:crosshair}
 #mask{position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#02040a66}
@@ -20,18 +20,25 @@ i.v{top:50%;height:25px;width:7px;border-radius:8px}
 #box.narrow i.h,#box.short i.v{display:none}
 #safe{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));pointer-events:none}
 @media(orientation:portrait){#safe{top:max(54px,env(safe-area-inset-top));bottom:max(30px,env(safe-area-inset-bottom))}}
-nav,output{position:absolute;color:#f7f9ff;background:var(--panel);box-shadow:0 4px 22px #0005;border:1px solid #ffffff33;white-space:nowrap}
-output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:4px 11px;border-radius:9px}
-nav{padding:4px;border-radius:16px;display:flex;align-items:center;gap:3px}
-button{width:46px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:inherit;border-radius:11px;padding:0}
-button:active{background:#ffffff33}button:disabled{opacity:.4}
-svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;width:23px;height:23px}
-#copy,#share{width:78px;gap:5px;font-weight:600}
-#copy{color:#06243b;background:var(--blue)}
-#guide{display:flex;align-items:center;gap:9px;padding-left:12px;font-weight:500}
-#guide svg{color:var(--blue)}#guide span{padding-right:12px}
-#cancel{position:relative;margin-left:5px}
-#cancel:after{content:"";width:1px;height:22px;background:#fff3;position:absolute;left:-5px}
+nav,output{position:absolute;color:#f7f9ff;background:var(--panel);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 5px 23px #0006,inset 0 1px 0 #fff1;border:1px solid #ffffff2b;white-space:nowrap}
+output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:4px 11px;border-radius:9px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+nav{padding:4px;border-radius:17px;display:flex;align-items:center;gap:3px}
+button{height:44px;min-width:44px;display:flex;gap:6px;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:600 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;border-radius:12px;padding:0 12px;cursor:pointer}
+button:active{background:#ffffff29}button:disabled{opacity:.5}
+button:focus-visible{outline:2px solid var(--blue)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex:none}
+button[aria-pressed=true]{color:#82d7ff;background:#164b68;box-shadow:inset 0 0 0 1px #6dd3ff25}
+#copy{color:#06243b;background:var(--blue);padding:0 14px}
+#copy:active{background:#90dcff}
+#reset,#cancel{position:relative;width:44px;padding:0}
+#cancel{margin-left:6px}
+#reset{margin-right:5px}
+#cancel:after,#reset:after{content:"";width:1px;height:22px;background:#fff3;position:absolute;left:-5px}
+#reset:after{left:auto;right:-5px}
+#stage.full{cursor:default}
+#stage.full #box{outline:0;box-shadow:inset 0 0 0 2px var(--blue)}
+#stage.full i{display:none}
+@media(max-width:359px),(max-height:350px){button{font-size:14px;padding:0 8px;gap:4px}#copy{padding:0 9px}svg{width:19px;height:19px}}
 [hidden]{display:none!important}
 </style>
 <main><div id="stage">
@@ -41,19 +48,23 @@ svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-
 </div></main>
 <div id="safe"></div>
 <output aria-live="polite" hidden></output>
-<nav aria-label="截圖工具">
-<div id="guide"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 12h8m-4-4v8"/></svg><span>拖曳框選範圍</span></div>
-<button hidden id="reset" title="重選" aria-label="重選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
-<button hidden id="share" title="儲存影像或分享" aria-label="儲存影像或分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>儲存</button>
-<button hidden id="copy" title="複製" aria-label="複製"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
+<nav id="modes" aria-label="截圖範圍">
+<button id="region" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2" stroke-dasharray="3 3"/><path d="M9 12h6m-3-3v6"/></svg>區域</button>
+<button id="full" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><rect x="7" y="8" width="10" height="8" rx="1" fill="currentColor" stroke="none"/></svg>全螢幕</button>
 <button id="cancel" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+</nav>
+<nav id="actions" aria-label="選區工具" hidden>
+<button id="reset" title="重選" aria-label="重選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
+<button id="share" title="分享或儲存影像"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>分享</button>
+<button id="ocr" title="辨識並複製文字" aria-label="OCR 辨識並複製文字"><svg viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M8 9h8M8 12h8M8 15h5"/></svg>OCR</button>
+<button id="copy" title="複製圖片"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
 </nav>
 <script>
 'use strict';
 const [W,H]=__SIZE__;
-const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('nav');
+const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('#actions'), modes=$('#modes'), ocr=$('#ocr');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
-let sel=null, drag=null, busy=false, seq=0, message='';
+let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
 const announce=value=>{document.title='Snip:'+(++seq)+':'+value};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function place(el,x,y){el.style.left=x+'px';el.style.top=y+'px'}
@@ -65,31 +76,46 @@ function layout(){
   if(!k)return;
   position(stage,(innerWidth-W*k)/2,(innerHeight-H*k)/2,W*k,H*k);
   const r=stage.getBoundingClientRect();
-  drag=null;
-  announce('layout:'+[r.x,r.y,r.width,r.height].join(','));
+  if(drag){sel=drag.before;drag=null}
+  if(!busy)announce('layout:'+[r.x,r.y,r.width,r.height].join(','));
   draw();
 }
 function draw(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
   box.hidden=shade.hidden=output.hidden=!ok;
   $('#mask').style.background=ok?'transparent':'';
-  bar.hidden=!!drag;
-  $('#guide').hidden=ok;
-  for(const b of [share,reset,copy]){ b.hidden=!ok;b.disabled=busy }
-  if(!ok){place(bar,(innerWidth-bar.offsetWidth)/2,safe.top+6);return}
+  stage.classList.toggle('full',full);
+  modes.hidden=!!drag;
+  bar.hidden=!!drag||!ok;
+  reset.hidden=full;
+  $('#region').setAttribute('aria-pressed',String(!full));
+  $('#full').setAttribute('aria-pressed',String(full));
+  for(const b of [share,reset,copy,ocr,$('#full'),$('#region')])b.disabled=busy;
+  const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
+  place(modes,cx(modes),safe.top+6);
+  if(!ok)return;
   const r=stage.getBoundingClientRect();
   const x=sel.x*r.width/W,y=sel.y*r.height/H,w=sel.w*r.width/W,h=sel.h*r.height/H;
   for(const el of [box,shade])position(el,x,y,w,h);
   box.classList.toggle('narrow', w<68);box.classList.toggle('short',h<68);
   const left=x+r.left,top=y+r.top,bottom=top+h;
   output.textContent=message||sel.w+' × '+sel.h;
-  const above=top-output.offsetHeight-13;
-  const by=bottom+14+bar.offsetHeight<=safe.bottom?bottom+14:
-    top-14-bar.offsetHeight>=safe.top?top-14-bar.offsetHeight:safe.bottom-bar.offsetHeight;
-  const oy=above>=safe.top && (drag||above>=by+bar.offsetHeight||above+output.offsetHeight<by)?
-    above:clamp(top+14,safe.top,safe.bottom-output.offsetHeight);
-  place(output,clamp(left,safe.left,safe.right-output.offsetWidth),oy);
-  place(bar,clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth),by);
+  // Move the mode switch out of the way for a small selection at the top.
+  const dockLow=!drag&&!full&&top<safe.top+modes.offsetHeight+20&&
+    bottom+bar.offsetHeight+output.offsetHeight+48<safe.bottom-modes.offsetHeight;
+  if(dockLow)place(modes,cx(modes),safe.bottom-modes.offsetHeight);
+  const minY=drag||dockLow?safe.top:safe.top+modes.offsetHeight+16;
+  const maxY=dockLow?safe.bottom-modes.offsetHeight-10:safe.bottom;
+  const below=bottom+14, above=top-14-bar.offsetHeight;
+  const atBottom=maxY-bar.offsetHeight;
+  const by=full?atBottom:below<=atBottom?Math.max(minY,below):above>=minY?above:atBottom;
+  const ox=full?cx(output):clamp(left,safe.left,safe.right-output.offsetWidth);
+  let oy=top-output.offsetHeight-13;
+  if(full||(!drag&&by===above))oy=by-output.offsetHeight-9;
+  if(oy<minY)oy=by+bar.offsetHeight+9+output.offsetHeight<=maxY&&!drag?
+    by+bar.offsetHeight+9:clamp(top+14,minY,by-output.offsetHeight-9);
+  place(output,ox,clamp(oy,minY,maxY-output.offsetHeight));
+  place(bar,full?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth),by);
 }
 function point(e){
   const r=stage.getBoundingClientRect();
@@ -97,7 +123,7 @@ function point(e){
           y:clamp(Math.round((e.clientY-r.top)*H/r.height),0,H)};
 }
 stage.onpointerdown=e=>{
-  if(busy||drag||!e.isPrimary||e.button!==0)return;
+  if(busy||full||drag||!e.isPrimary||e.button!==0)return;
   message='';
   stage.setPointerCapture(e.pointerId);
   const p=point(e),r=stage.getBoundingClientRect();
@@ -140,11 +166,19 @@ stage.onpointerup=e=>{
 stage.onpointercancel=stage.onlostpointercapture=e=>{
   if(drag&&drag.id===e.pointerId){sel=drag.before;drag=null;draw()}
 };
-$('#cancel').onclick=()=>announce('cancel');
-reset.onclick=()=>{sel=null;message='';draw()};
-for(const b of [copy,share]) b.onclick=()=>{
+$('#cancel').onclick=()=>{busy=true;announce('cancel')};
+$('#full').onclick=()=>{
+  if(busy||full||drag)return;
+  previous=sel;full=true;sel={x:0,y:0,w:W,h:H};message='';draw();
+};
+$('#region').onclick=()=>{
+  if(busy||!full||drag)return;
+  full=false;sel=previous;previous=null;message='';draw();
+};
+reset.onclick=()=>{if(busy||full)return;sel=null;message='';draw()};
+for(const b of [copy,share,ocr]) b.onclick=()=>{
   if(busy||!sel||drag)return;
-  busy=true;message=b===copy?'正在複製…':'請選「儲存影像」';draw();
+  busy=true;message=b===ocr?'正在辨識文字…':b===copy?'正在複製…':'正在開啟分享選單…';draw();
   announce(b.id+':'+[sel.x,sel.y,sel.w,sel.h].join(','));
 };
 window.resumeEditor=text=>{busy=false;message=text;draw()};
@@ -169,6 +203,6 @@ for(const button of document.querySelectorAll('button')){
   },true);
 }
 window.onresize=layout;
-window.onkeydown=e=>{if(e.key==='Escape')announce('cancel')};
+window.addEventListener('contextmenu',e=>e.preventDefault());
 layout();
 </script></html>

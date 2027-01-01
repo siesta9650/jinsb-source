@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "框選截圖 · Snip",
-   "version": "0.2.2",
+   "version": "0.3.0",
    "author": "ting",
    "section": "Utilities",
-   "description": "實驗版。側邊鍵＋音量加先框選，點複製或儲存／分享才擷取畫面。iOS 仍可能保留完整截圖。",
-   "file": "packages/com.ting.snip-0.2.2.json",
-   "sha256": "6f05c6f3077bdea8990f400a16bae011de0380b246e10a2d4e0a7f824dc705b1",
+   "description": "按截圖鍵定格畫面，選擇區域或全螢幕，分享、複製圖片或用 OCR 複製文字。",
+   "file": "packages/com.ting.snip-0.3.0.json",
+   "sha256": "4e9f56ac7debd6cfe3e82d833d22e2df8c2a679ae65fc14c4897d381bb30365d",
    "icon": "icons/com.ting.snip.png"
   }
  ]
