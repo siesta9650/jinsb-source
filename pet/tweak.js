@@ -60,6 +60,7 @@
   }
   function target(){
     const soyo=String(pref('sourceMode')).startsWith('長崎爽世');
+    const language=({'English':'en','日本語':'ja'})[pref('language')]||'zh-Hant';
     const file=soyo?'soyo.zip':'anon.zip';
     const slot=Math.round(bounded('slot',1,1,20));
     const guestSlot=Math.round(bounded('guestSlot',slot,1,15));
@@ -71,7 +72,7 @@
             chance:bounded('duoChance',30,0,100),
             duoSpacing:bounded('duoSpacing',62,35,100),
             custom:String(pref('duoScript')).startsWith('自訂劇本'),
-            english:pref('language')==='English',
+            language,
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
             focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100)};
   }
@@ -107,8 +108,7 @@
     const wk = cls('WKWebView'), cfg = cls('WKWebViewConfiguration');
     if (!wk || !cfg) throw Error('目前無可用的 WKWebView');
     const conf = cfg.alloc().init();
-    const store = cls('WKWebsiteDataStore');
-    if (store) conf.setWebsiteDataStore_(store.nonPersistentDataStore());
+    // Keep WKWebViewConfiguration's default persistent website data store.
     const v = wk.alloc().initWithFrame_configuration_(stage, conf);
     if (!v) throw Error('無法建立 WebKit 視圖');
     const clear = cls('UIColor').clearColor();
@@ -142,10 +142,10 @@
       }
       if (Date.now() < pendingUntil) return;
       const settings=target();
-      const {fps,zoom,focus,volume,chance,duoSpacing,custom,english,...source} = settings;
+      const {fps,zoom,focus,volume,chance,duoSpacing,custom,language,...source} = settings;
       const key = JSON.stringify(source);
       const {frame,stage,space}=position(host,!!settings.guest);
-      const tuning = JSON.stringify({fps,zoom,focus,volume,chance,duoSpacing,custom,english,space});
+      const tuning = JSON.stringify({fps,zoom,focus,volume,chance,duoSpacing,custom,language,space});
       const changed = contentKey !== key;
       const geometry=frame.concat(stage).join('/');
       if (!web) web = create(frame,stage);
@@ -157,7 +157,10 @@
       if (!touchView.superview()) host.addSubview_(touchView);
       if (changed) {
         report(version+' · GitHub '+settings.file);
-        web.loadHTMLString_baseURL_(html({...settings,space}),null);
+        // The base URL gives our inline page a stable, isolated storage origin.
+        // This reserved host is never requested from the network.
+        const origin=cls('NSURL').URLWithString_('https://ting-live2d.invalid/');
+        web.loadHTMLString_baseURL_(html({...settings,space}),origin);
         contentKey = key;
         lastTuning = tuning;
         nextCheck = 0;

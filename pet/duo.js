@@ -18,17 +18,17 @@ window.petGuestFailed=function(){
   if(visitor || guestState==='failed') return;
   guestState='failed';
   document.title='Pet:guest-error';
-  guestNote(tr('預載失敗 · 單人模式','Guest unavailable'),2600);
+  guestNote(tr('預載失敗 · 單人模式','Guest unavailable','ゲスト読込失敗'),2600);
 };
 async function preloadGuest(){
   if(!options.guest || !avatar || guestState!=='waiting') return;
   guestState='loading';
   let model,timeout;
-  const name=()=>options.soyo?tr('愛音','Anon'):tr('爽世','Soyo');
+  const name=()=>options.soyo?tr('愛音','Anon','愛音'):tr('爽世','Soyo','そよ');
   try {
-    const update=(done,total)=>guestNote(tr('預載','Loading ')+name()+(total?' '+Math.floor(done*100/total)+'%':'…'),65000);
+    const update=(done,total)=>guestNote(tr('預載','Loading ','読込中：')+name()+(total?' '+Math.floor(done*100/total)+'%':'…'),65000);
     update(0,0);
-    const bytes=await downloadModel(options.guest.file,update);
+    const bytes=await modelBytes(options.guest.file,update);
     timeout=setTimeout(window.petGuestFailed,30000);
     const bundle=await openZip(bytes,options.guest.slot);
     const files=bundle.spec.FileReferences || bundle.spec;
@@ -57,7 +57,7 @@ async function preloadGuest(){
     visitor=guest;
     guestState='ready';
     document.title='Pet:duo-ready';
-    guestNote(name()+tr('已就緒',' ready'));
+    guestNote(name()+tr('已就緒',' ready','の準備完了'));
   } catch(e){
     if(model){ app.stage.removeChild(model);model.destroy(); }
     window.petGuestFailed();

@@ -1,12 +1,13 @@
-// English defaults are our translations. When available, prefer the matching
+// English and Japanese defaults are our translations. When available, prefer the matching
 // international game line by exact voice path (never by character or row order).
 const translations=__TRANSLATIONS__;
+const japanese=__JAPANESE__;
 const catalogs=[
   'e8b0a8c403792d38aaf118874d50d2b023705a0c8f06b73c766ba878931ac271',
   'fc087cfdfe6adc1871dc11a052d26a56c69852c15938ae53c51d6074dae77ce0'
 ];
 const official=new Map(),requested=new Set();
-const tr=(zh,en)=>options.english?en:zh;
+const tr=(zh,en,ja)=>options.language==='ja'?ja:options.language==='en'?en:zh;
 function acceptCatalog(data){
   const table=data['\x00page-data']||[];
   const unpack=obj=>table[obj?.['\x00']]??obj;
@@ -15,10 +16,17 @@ function acceptCatalog(data){
   for(const record of Object.values(voices)){
     for(const line of [record,...(record.lines||[])]){
       const path=unpack(line.sound)?.playableUrl?.split('?')[0];
-      const en=unpack(line.text)?.[1];
-      if(!path||typeof en!=='string'||!en.trim()||en.length>500) continue;
+      if(!path) continue;
       const url='https://haneoka.org'+path;
-      if(allowed.has(url)) official.set(url,en.trim().replace(/Soyorin/g,'soyorin'));
+      if(!allowed.has(url)) continue;
+      const texts=unpack(line.text);
+      const entry=official.get(url)||{};
+      for(const [lang,i] of [['ja',0],['en',1]]){
+        const value=texts?.[i];
+        if(typeof value==='string' && value.trim() && value.length<=500)
+          entry[lang]=value.trim().replace(/Soyorin/g,'soyorin');
+      }
+      if(entry.en||entry.ja) official.set(url,entry);
     }
   }
 }
@@ -35,10 +43,11 @@ async function fetchCatalog(key){
   finally{clearTimeout(timeout)}
 }
 function selectLanguage(){
-  document.documentElement.lang=tr('zh-Hant','en');
-  if(options.english) catalogs.forEach(fetchCatalog);
+  document.documentElement.lang=tr('zh-Hant','en','ja');
+  if(options.language==='en'||options.language==='ja') catalogs.forEach(fetchCatalog);
 }
 function caption(text,url){
-  if(!options.english) return text;
-  return official.get(url)||translations[url.split('/').pop()]||text;
+  const local=tr(null,translations,japanese);
+  if(!local) return text;
+  return official.get(url)?.[options.language]||local[url.split('/').pop()]||text;
 }

@@ -40,6 +40,7 @@ function compile() {
     return {id,turns};
   });
   if(!scenes.length || new Set(scenes.map(s=>s.id)).size!==scenes.length) throw Error('Invalid scenes');
+  const japanese=JSON.parse(read('ja.json'));
   const custom=JSON.parse(read('custom.json')).map(({id,title,turns})=>{
     if(!Number.isInteger(id)||id<0||!title||!Array.isArray(turns)||turns.length<2)
       throw Error('Invalid custom story '+id);
@@ -48,6 +49,7 @@ function compile() {
       if(typeof soyo!=='boolean'||!/^[a-z]+\d{2}$/.test(motion)||!ja||!text||
           !fs.statSync(path.join(dir,'voices/v040',clip)).size)
         throw Error('Invalid custom line '+clip);
+      japanese[clip]=ja;
       return {soyo,motion,text,clip};
     })};
   });
@@ -57,14 +59,26 @@ function compile() {
     .concat(custom.flatMap(s=>s.turns.map(t=>t.clip)));
   if(new Set(audio).size!==audio.length || audio.some(key=>typeof translations[key]!=='string'||!translations[key].trim()))
     throw Error('Missing English subtitle or duplicate audio name');
+  if(audio.some(key=>typeof japanese[key]!=='string'||!japanese[key].trim()))
+    throw Error('Missing Japanese subtitle');
+  const models={};
+  for(const file of ['anon.zip','soyo.zip']){
+    const bytes=fs.readFileSync(path.join(dir,'../live2d',file));
+    if(!bytes.length || bytes.length>16*1024*1024 || bytes.readUInt16LE(0)!==0x4b50)
+      throw Error('Invalid model ZIP: '+file);
+    models[file]={size:bytes.length,sha:require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+  }
   const template = read('view.html')
+    .replace('__MODEL_CACHE__',()=>read('model-cache.js'))
+    .replace('__MODEL_FILES__',()=>JSON.stringify(models))
     .replace('__LANGUAGE__',()=>read('language.js'))
     .replace('__TRANSLATIONS__',()=>JSON.stringify(translations).replace(/</g,'\\u003c'))
+    .replace('__JAPANESE__',()=>JSON.stringify(japanese).replace(/</g,'\\u003c'))
     .replace('__DIALOGUE__', () => read('dialogue.js'))
     .replace('__DUO__',()=>read('duo.js'))
     .replace('__CUSTOM_SCENES__',()=>JSON.stringify(custom).replace(/</g,'\\u003c'))
     .replace('__SCENES__',()=>JSON.stringify(scenes).replace(/</g,'\\u003c'));
-  if (/__(?:CUSTOM_SCENES|SCENES|DUO|DIALOGUE|LANGUAGE|TRANSLATIONS)__/.test(template)) throw Error('Incomplete dialogue template');
+  if (/__(?:CUSTOM_SCENES|SCENES|DUO|DIALOGUE|LANGUAGE|TRANSLATIONS|JAPANESE|MODEL_CACHE|MODEL_FILES)__/.test(template)) throw Error('Incomplete dialogue template');
   const soyoData=serializeLines(soyo,'pet/soyo.json');
   if(soyo.some(([text,audio,motion]) => !text ||
     !audio.startsWith('https://haneoka.org/runtime/intl/cri/sound/') ||
