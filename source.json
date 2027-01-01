@@ -1,5 +1,6 @@
 {
  "name": "ting 的 jinsb 來源",
+ "icon": "icon.png",
  "description": "MyGO!!!!! × Ave Mujica 像素時鐘與 MyGO!!!!! 充電動畫、BanG Dream! it's Ayon!!",
  "packages": [
   {
@@ -10,7 +11,8 @@
    "section": "Lock Screen",
    "description": "MyGO!!!!! 與 Ave Mujica 十位成員舉像素數字牌的鎖屏時鐘。1 燈、2 愛音、3 樂奈、4 爽世、5 祥子、6 立希、7 睦、8 初華、9 海鈴、0 若麥。",
    "file": "packages/com.ting.mygotime-1.1.json",
-   "sha256": "5cc9fb66cbeb84084bd726e9b6b5ddb329036dda786819f29b470ce982ba1d28"
+   "sha256": "5cc9fb66cbeb84084bd726e9b6b5ddb329036dda786819f29b470ce982ba1d28",
+   "icon": "icons/com.ting.mygotime.png"
   },
   {
    "id": "com.ting.mygocharge",
@@ -20,7 +22,8 @@
    "section": "Charging",
    "description": "接上電源時播放一次 MyGO!!!!! 手寫標誌動畫，拔掉電源即停止。1.1 版改用系統電源事件，不再定時讀取電池狀態。若系統不支援電源事件，仍可手動預覽。",
    "file": "packages/com.ting.mygocharge-1.1.json",
-   "sha256": "aa6e696531f8da4c5cc3e3a479bde266ae0ad33eb95465ff0e6552b9944d3a08"
+   "sha256": "aa6e696531f8da4c5cc3e3a479bde266ae0ad33eb95465ff0e6552b9944d3a08",
+   "icon": "icons/com.ting.mygocharge.png"
   },
   {
    "id": "com.ting.live2dpet",
@@ -30,7 +33,8 @@
    "section": "Home Screen",
    "description": "主畫面上的 Live2D 桌寵，點按會動作、說話。支援千早愛音與長崎爽世，含雙人對話。\nBring Anon Chihaya and Soyo Nagasaki to your Home Screen with Live2D. Tap to see them react, speak, or chat with each other.\n千早愛音と長崎そよがLive2Dでホーム画面に登場。タップすると動いたり、話したりします。二人の掛け合いも楽しめます。",
    "file": "packages/com.ting.live2dpet-0.5.2.json",
-   "sha256": "54edb18cfa96a7ea2718e59646bba2f9fe06acefd56ccb526b3f3fd11f22e577"
+   "sha256": "54edb18cfa96a7ea2718e59646bba2f9fe06acefd56ccb526b3f3fd11f22e577",
+   "icon": "icons/com.ting.live2dpet.png"
   },
   {
    "id": "com.ting.appdata-zh",
@@ -40,7 +44,8 @@
    "description": "長按 App 圖示查看與管理 App 資料。原作者 ZYN，繁體中文版。",
    "section": "Utilities",
    "file": "packages/com.ting.appdata-zh-1.2.7-zh.json",
-   "sha256": "ffef9d93a8037e8a3109f0740d491c8575c41f9c6f8cfc78c090f50057a6297e"
+   "sha256": "ffef9d93a8037e8a3109f0740d491c8575c41f9c6f8cfc78c090f50057a6297e",
+   "icon": "icons/com.ting.appdata-zh.png"
   }
  ]
 }

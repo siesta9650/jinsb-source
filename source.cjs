@@ -23,6 +23,9 @@ function publish(...packages) {
     if (bytes.length > 2 * 1024 * 1024) throw Error(file + ' exceeds the jinsb 2 MiB limit');
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const entry = { ...summary, file, sha256 };
+    // jinsb keeps the index icon when it installs the downloaded package.
+    const icon = 'icons/' + id + '.png';
+    if (!entry.icon && fs.existsSync(path.join(__dirname, icon))) entry.icon = icon;
     const i = index.packages.findIndex(p => p.id === id);
     if (i < 0) index.packages.push(entry);
     else {
