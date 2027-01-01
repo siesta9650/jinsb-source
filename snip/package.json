@@ -1,14 +1,14 @@
 {
   "id": "com.ting.snip",
   "name": "框選截圖 · Snip",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "ting",
   "section": "Utilities",
-  "description": "按截圖鍵定格畫面，選擇區域或全螢幕，分享、複製圖片或用 OCR 複製文字。",
+  "description": "按截圖鍵定格畫面，選區域或全螢幕，儲存、複製、分享圖片或用 OCR 複製文字。",
   "prefs": [
     { "kind": "switch", "key": "native", "title": "按截圖鍵定格畫面", "default": true },
     { "kind": "note", "key": "how", "title": "短按側邊鍵＋音量加，拖曳框選或點「全螢幕」。點 × 或鎖屏取消。關閉上方開關可恢復原生截圖。" },
-    { "kind": "note", "key": "save", "title": "「分享」可選儲存影像。「OCR」在裝置上辨識，只複製文字，不儲存截圖。未辨識到文字時保留原剪貼板。" },
+    { "kind": "note", "key": "save", "title": "「儲存」會將選區加入照片。「儲存並複製」也會複製同一張圖片。若需透過系統選單，請點「儲存影像」。分享、OCR 和複製不會自動存圖。" },
     { "kind": "switch", "key": "open", "title": "手動框選已拷貝的圖片（切換一次）", "default": false },
     { "kind": "note", "key": "manual", "title": "手動模式只讀取你已拷貝的圖片，不會拍攝新截圖。" }
   ]

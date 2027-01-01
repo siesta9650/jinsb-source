@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-tools="__TOOLS__">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -20,26 +20,40 @@ i.v{top:50%;height:25px;width:7px;border-radius:8px}
 #box.narrow i.h,#box.short i.v{display:none}
 #safe{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));pointer-events:none}
 @media(orientation:portrait){#safe{top:max(54px,env(safe-area-inset-top));bottom:max(30px,env(safe-area-inset-bottom))}}
-nav,output{position:absolute;color:#f7f9ff;background:var(--panel);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 5px 23px #0006,inset 0 1px 0 #fff1;border:1px solid #ffffff2b;white-space:nowrap}
-output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:4px 11px;border-radius:9px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
-nav{padding:4px;border-radius:17px;display:flex;align-items:center;gap:3px}
-button{height:44px;min-width:44px;display:flex;gap:6px;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:600 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;border-radius:12px;padding:0 12px;cursor:pointer}
-button:active{background:#ffffff29}button:disabled{opacity:.5}
+nav,output{position:absolute;color:#f8fbff;background:linear-gradient(154deg,#4450626b,#19233478),#181f2c7a;-webkit-backdrop-filter:blur(28px) saturate(1.55);backdrop-filter:blur(28px) saturate(1.55);box-shadow:0 5px 21px #0005,inset 0 1px 0 #ffffff48,inset 0 -1px 0 #ffffff16;white-space:nowrap}
+output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:5px 12px;border-radius:15px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+nav{padding:5px;border-radius:28px;display:flex;align-items:center;gap:1px}
+button{height:44px;min-width:44px;display:flex;gap:6px;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:600 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;border-radius:22px;padding:0 12px;cursor:pointer;transition:transform .14s,background-color .18s,color .18s}
+button:active{background:#ffffff29;transform:scale(.94)}button:disabled{opacity:.5}
 button:focus-visible{outline:2px solid var(--blue)}
 svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex:none}
-button[aria-pressed=true]{color:#82d7ff;background:#164b68;box-shadow:inset 0 0 0 1px #6dd3ff25}
-#copy{color:#06243b;background:var(--blue);padding:0 14px}
-#copy:active{background:#90dcff}
-#reset,#cancel{position:relative;width:44px;padding:0}
-#cancel{margin-left:6px}
-#reset{margin-right:5px}
-#cancel:after,#reset:after{content:"";width:1px;height:22px;background:#fff3;position:absolute;left:-5px}
-#reset:after{left:auto;right:-5px}
+button[aria-pressed=true]{color:white;background:#ffffff2e;box-shadow:inset 0 1px #ffffff35}
+#cancel{position:relative;width:44px;padding:0;margin-left:6px}
+#cancel:after{content:"";width:1px;height:20px;background:#fff4;position:absolute;left:-4px}
+#actions{width:min(370px,100vw - 20px);border-radius:26px}
+#actions button{font-size:12px;line-height:15px;flex:1;flex-direction:column;gap:4px;padding:0;height:54px;border-radius:21px}
+#actions #both{flex:1.46;min-width:65px;background:#087bf3;color:white;box-shadow:inset 0 1px 0 #ffffff4d}
+#actions #both:active{background:#419bff}
 #stage.full{cursor:default}
 #stage.full #box{outline:0;box-shadow:inset 0 0 0 2px var(--blue)}
 #stage.full i{display:none}
-@media(max-width:359px),(max-height:350px){button{font-size:14px;padding:0 8px;gap:4px}#copy{padding:0 9px}svg{width:19px;height:19px}}
+@media(max-width:359px){#actions button{font-size:11px}#actions svg{width:19px;height:19px}}
 [hidden]{display:none!important}
+/* The native bars sit above the web canvas. The DOM provides their layout and
+   remains the fallback when the host cannot create UIKit targets. */
+html[data-tools="native"] nav{visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  main{animation:reveal .17s ease-out}
+  nav{animation:appear .21s cubic-bezier(.2,.78,.26,1)}
+  #modes{--entry:-8px}
+  #actions{--entry:9px}
+  output{animation:appear .14s ease-out;--entry:3px}
+  #box i{animation:reveal .14s ease-out}
+  .leaving body{opacity:0;transition:opacity .14s ease-in}
+  .leaving nav{transform:translateY(var(--entry)) scale(.96);transition:transform .14s ease-in}
+  @keyframes reveal{from{opacity:0}}
+  @keyframes appear{from{opacity:0;transform:translateY(var(--entry)) scale(.96)}}
+}
 </style>
 <main><div id="stage">
 <div id="mask"><div id="shade" hidden></div></div>
@@ -54,15 +68,18 @@ button[aria-pressed=true]{color:#82d7ff;background:#164b68;box-shadow:inset 0 0 
 <button id="cancel" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
 </nav>
 <nav id="actions" aria-label="選區工具" hidden>
-<button id="reset" title="重選" aria-label="重選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
-<button id="share" title="分享或儲存影像"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>分享</button>
+<button id="reset" title="重新框選" aria-label="重新框選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>重選</button>
+<button id="share" title="分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>分享</button>
 <button id="ocr" title="辨識並複製文字" aria-label="OCR 辨識並複製文字"><svg viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M8 9h8M8 12h8M8 15h5"/></svg>OCR</button>
 <button id="copy" title="複製圖片"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
+<button id="save" title="儲存到照片"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>儲存</button>
+<button id="both" title="儲存並複製"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M15 4V3H3v12h1m10-5v8m-3-3 3 3 3-3"/></svg>儲存並複製</button>
 </nav>
 <script>
 'use strict';
 const [W,H]=__SIZE__;
 const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('#actions'), modes=$('#modes'), ocr=$('#ocr');
+const save=$('#save'), both=$('#both');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
 const announce=value=>{document.title='Snip:'+(++seq)+':'+value};
@@ -71,16 +88,31 @@ function place(el,x,y){el.style.left=x+'px';el.style.top=y+'px'}
 function position(el,x,y,w,h){
   place(el,x,y);el.style.width=w+'px';el.style.height=h+'px';
 }
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const native=()=>document.documentElement.dataset.tools==='native';
+let lastLayout='', leaving=false;
+function bounds(el){
+  // offset* ignores the animation transform applied to the web fallback.
+  return el.hidden?[0,0,0,0]:[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight];
+}
+function sync(force=false){
+  if(busy||leaving)return;
+  const r=stage.getBoundingClientRect(),values=[r.x,r.y,r.width,r.height];
+  if(native()||reduce.matches)values.push(...bounds(modes),...bounds(bar),+full,+reduce.matches);
+  const data=values.join(',');
+  if(force||lastLayout!==data){lastLayout=data;announce('layout:'+data)}
+}
 function layout(){
   const k=Math.min(innerWidth/W,innerHeight/H);
   if(!k)return;
   position(stage,(innerWidth-W*k)/2,(innerHeight-H*k)/2,W*k,H*k);
-  const r=stage.getBoundingClientRect();
   if(drag){sel=drag.before;drag=null}
-  if(!busy)announce('layout:'+[r.x,r.y,r.width,r.height].join(','));
   draw();
 }
 function draw(){
+  paint();sync();
+}
+function paint(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
   box.hidden=shade.hidden=output.hidden=!ok;
   $('#mask').style.background=ok?'transparent':'';
@@ -90,7 +122,8 @@ function draw(){
   reset.hidden=full;
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
-  for(const b of [share,reset,copy,ocr,$('#full'),$('#region')])b.disabled=busy;
+  bar.style.width=Math.min(safe.width,full?326:370)+'px';
+  for(const b of [share,reset,copy,ocr,save,both,$('#full'),$('#region')])b.disabled=busy;
   const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
@@ -176,16 +209,31 @@ $('#region').onclick=()=>{
   full=false;sel=previous;previous=null;message='';draw();
 };
 reset.onclick=()=>{if(busy||full)return;sel=null;message='';draw()};
-for(const b of [copy,share,ocr]) b.onclick=()=>{
+for(const b of [copy,share,ocr,save,both]) b.onclick=()=>{
   if(busy||!sel||drag)return;
-  busy=true;message=b===ocr?'正在辨識文字…':b===copy?'正在複製…':'正在開啟分享選單…';draw();
+  busy=true;
+  message=({ocr:'正在辨識文字…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id];
+  draw();
   announce(b.id+':'+[sel.x,sel.y,sel.w,sel.h].join(','));
 };
-window.resumeEditor=text=>{busy=false;message=text;draw()};
-// A native touch drag can suppress the next compatibility click. Dispatch
-// each primary touch once, while retaining normal mouse and keyboard clicks.
+window.resumeEditor=text=>{if(!leaving){busy=false;message=text;lastLayout='';draw()}};
+window.savingHint=text=>{if(!leaving){message=text;draw()}};
+window.showWebTools=()=>{document.documentElement.dataset.tools='web';draw()};
+window.tool=id=>{if(!leaving&&!drag)document.getElementById(id).click()};
+window.dismissEditor=()=>{leaving=true;busy=true;document.documentElement.classList.add('leaving')};
+// A tap may move a toolbar underneath the same finger. Filter the delayed
+// compatibility click across both bars, including a different target.
+let lastTouch=-Infinity;
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch')lastTouch=-Infinity;
+},true);
+document.addEventListener('click',e=>{
+  if(e.isTrusted&&e.detail&&performance.now()-lastTouch<600){
+    e.preventDefault();e.stopImmediatePropagation();
+  }
+},true);
 for(const button of document.querySelectorAll('button')){
-  let touch=null, lastTouch=-Infinity;
+  let touch=null;
   button.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'&&e.isPrimary)touch=e.pointerId;
   });
@@ -198,11 +246,9 @@ for(const button of document.querySelectorAll('button')){
     lastTouch=performance.now();
     button.click();
   });
-  button.addEventListener('click',e=>{
-    if(e.isTrusted&&e.detail&&performance.now()-lastTouch<500)e.stopImmediatePropagation();
-  },true);
 }
 window.onresize=layout;
+reduce.addEventListener?.('change',()=>sync(true));
 window.addEventListener('contextmenu',e=>e.preventDefault());
 layout();
 </script></html>

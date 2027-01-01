@@ -11,8 +11,10 @@ const noop=()=>{};
 function simulate({native=true,available=true,backing='ci',missingSpace=false,ratio=1,
                    ignoreCrop=false,snapshotKind='wrapper',rotate=false,renderer='absent',
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
-                   png='ok',tiff=false,jpeg=false,onDraw=null}={}){
+                   png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
+                   photoResult='success',copyFailed=false,classesAvailable=true}={}){
   const s={native,open:false,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
+    photos:[],panels:[],buttons:[],permissions:[],animations:[],
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
     ocr:[],strings:[],lines,keys:[],displayed:null,orientation:0,attempts:[],draws:[],blocks:0};
   s.tick=ms=>{
@@ -99,13 +101,14 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   });
   const alloc=methods=>({alloc:()=>methods});
   const view={setBackgroundColor_:noop,addSubview_:noop};
-  const root={view:()=>view,presentedViewController:()=>s.presented,
+  const root=objc({view:()=>view,isEqual_:v=>v===root,
+    snipImage_didFinishSavingWithError_contextInfo_:noop,presentedViewController:()=>s.presented,
     dismissViewControllerAnimated_completion_:()=>{s.presented=null},
-    presentViewController_animated_completion_:sheet=>{s.presented=sheet;s.shares.push(sheet.image)}};
+    presentViewController_animated_completion_:sheet=>{s.presented=sheet;s.shares.push(sheet.image)}});
   const web={setFrame_:rect=>s.webFrame=rect,setOpaque_:noop,setBackgroundColor_:noop,respondsToSelector_:()=>false,
     scrollView:()=>({setBackgroundColor_:noop,setContentInsetAdjustmentBehavior_:noop,setBounces_:noop,setScrollEnabled_:noop}),
     stopLoading:noop,evaluateJavaScript_completionHandler_:code=>s.returns.push(code),
-    title:()=>s.title,loadHTMLString_baseURL_:html=>{s.html=html;s.title='Snip:1:layout:0,0,393,852'}};
+    title:()=>s.title,loadHTMLString_baseURL_:html=>{s.html=html;s.title='Snip:1:layout:0,0,393,852'+(material?',75,60,243,54,0,0,0,0,0,0':'')}};
   const screen=objc({bounds:()=>s.screen,scale:()=>3,isEqual_:other=>other===screen});
   const take=()=>{
     s.captures++;s.triggerStates.push(!!s.visible);
@@ -135,7 +138,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
       performRequests_error_:list=>{assert.equal(list[0],request);s.ocr.push(pixels);return vision!=='failed'}
     })}):null,
     UIPasteboard:{generalPasteboard:()=>({hasImages:()=>true,image:()=>{s.reads++;return input},
-      setImage_:img=>s.writes.push(img),setString_:value=>s.strings.push(value)})},
+      setImage_:img=>{if(copyFailed)throw Error('busy');s.writes.push(img)},setString_:value=>s.strings.push(value)})},
     UIScreen:{mainScreen:()=>screen},
     UIImage:objc({imageWithData_scale_:resultImage,
       imageWithCGImage_scale_orientation_:(pixels,scale,o)=>{assert.equal(o,0);return resultImage(pixels,scale)},
@@ -163,7 +166,8 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     UIColor:{clearColor:color,whiteColor:color,colorWithRed_green_blue_alpha_:color},
     UIWindow:alloc({initWithWindowScene_:()=>objc({isHidden:()=>!s.visible,isKeyWindow:()=>true,makeKeyWindow:()=>s.keys.push('editor'),setWindowLevel_:noop,setUserInteractionEnabled_:noop,
       setHidden_:v=>{s.visible=!v},setFrame_:noop,setRootViewController_:noop,setOpaque_:noop,setBackgroundColor_:noop})}),
-    UILabel:alloc({initWithFrame_:()=>({setText_:v=>s.toast=v,setTextColor_:noop,setBackgroundColor_:noop,
+    UILabel:alloc({initWithFrame_:()=>({setText_:v=>s.toast=v,setAdjustsFontSizeToFitWidth_:noop,setMinimumScaleFactor_:noop,
+      setFrame_:noop,setUserInteractionEnabled_:noop,setTextColor_:noop,setBackgroundColor_:noop,
       setClipsToBounds_:noop,setTextAlignment_:noop,layer:()=>({setCornerRadius_:noop}),setFont_:noop})}),
     UIFont:{boldSystemFontOfSize_:noop},
     UIViewController:alloc({init:()=>root}),
@@ -171,14 +175,52 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
       assert.equal(items.length,1,'no extra image is offered for saving');
       return {image:items[0],popoverPresentationController:()=>null};
     }}),
-    UIImageView:alloc({initWithImage_:image=>{s.displayed=image;return {setUserInteractionEnabled_:noop,
+    UIImageView:alloc({initWithImage_:image=>{if(image.symbol)return toolbarObj({setTintColor_:noop,setContentMode_:noop});s.displayed=image;return {setUserInteractionEnabled_:noop,
       setFrame_:r=>s.frames.push(Array.from(r)),setImage_:v=>s.displayed=v}}}),
     WKWebViewConfiguration:alloc({init:()=>({})}),
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
+  const photoLibrary=objc({
+    legacySaveImageToCameraRoll_completionTarget_completionSelector_contextInfo_:(image,owner,reply,contextInfo)=>{
+      assert.equal(reply,'snipImage:didFinishSavingWithError:contextInfo:');assert.equal(contextInfo,null);
+      if(photoResult==='throw')throw Error('unavailable');
+      s.photos.push(image);
+      const done=()=>s.methods[reply][1](owner,noop,image,photoResult==='error'?objc({code:()=>355}):null,null);
+      s.photoDone=done;
+      if(photoResult!=='pending')timer(0.025,done);
+    }
+  });
+  const toolbarObj=props=>{
+    const layer=objc({setCornerRadius_:noop,setCornerCurve_:noop,setBorderWidth_:noop,setBorderColor_:noop,
+      addAnimation_forKey_:(_,key)=>s.animations.push(key)});
+    const item=objc({layer:()=>layer,setFrame_:v=>item.frame=Array.from(v),setHidden_:v=>item.hidden=v,
+      setUserInteractionEnabled_:v=>item.active=v,addSubview_:noop,removeFromSuperview:noop,
+      setBackgroundColor_:noop,setAccessibilityLabel_:v=>item.label=v,setIsAccessibilityElement_:noop,
+      setTag_:tag=>item.id=tag,tag:()=>item.id,setClipsToBounds_:noop,setOverrideUserInterfaceStyle_:noop,
+      addTarget_action_forControlEvents_:(owner,sel,event)=>{
+        assert.equal(event,64);item.tap=()=>s.methods[sel][1](owner,noop,item);
+      },...props});
+    return item;
+  };
+  if(material){
+    classes.UIButton={buttonWithType_:()=>{const b=toolbarObj({});s.buttons.push(b);return b}};
+    classes.UIVisualEffectView=alloc({initWithEffect_:effect=>{
+      const group=toolbarObj({effect,contentView:()=>view});s.panels.push(group);return group;
+    }});
+    if(material==='glass')classes.UIGlassEffect=objc({effectWithStyle_:()=>material});
+    classes.UIBlurEffect=objc({effectWithStyle_:()=> 'blur'});
+    classes.CABasicAnimation=objc({animationWithKeyPath_:()=>({
+      setFromValue_:noop,setToValue_:noop,setDuration_:noop
+    })});
+    classes.UIImage.systemImageNamed_=key=>({symbol:key});
+  }
+  classes.PHPhotoLibrary=objc({
+    authorizationStatusForAccessLevel_:level=>{s.permissions.push(level);return photoStatus},
+    sharedPhotoLibrary:()=>photoResult==='unsupported'?null:photoLibrary
+  });
   vm.runInNewContext(pkg.script,{cls:key=>classes[key]||null,hook:(c,k,cb)=>{s.hook[k]=cb;return true},
     callback:renderer==='absent'?undefined:fn=>{s.blocks++;return ()=>{try{fn()}catch(e){s.callbackError=e}}},
-    newClass:(name,base,methods)=>{s.methods=methods;return classes.UIViewController},
+    newClass:classesAvailable?(name,base,methods)=>{s.methods=methods;return classes.UIViewController}:undefined,
     onPost:(name,fn)=>s.lockComplete=fn,
     onPrefs:cb=>s.change=cb,pref:key=>s[key],onSwitch:cb=>s.enable=cb,
     after:(sec,cb)=>timer(sec,cb),every:(sec,cb)=>timer(sec,cb,true),whenGone:noop,
@@ -193,13 +235,13 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     return s.hook['gestureRecognizerShouldBegin:'](host,()=>true,objc({class:()=>name,edges:()=>edge}));
   };
   s.begin=()=>{s.press();s.tick(400)};
-  s.action=action=>{s.title='Snip:'+(++s.seq)+':'+action;s.tick(250)};
+  s.action=action=>{s.title='Snip:'+(++s.seq)+':'+action;s.tick(420)};
   return s;
 }
 const noExport=s=>{
   assert.equal(s.stock,0);
   assert.equal(s.reads,0);
-  assert.equal(s.writes.length+s.shares.length+s.strings.length,0);
+  assert.equal(s.writes.length+s.shares.length+s.strings.length+s.photos.length+s.permissions.length,0);
 };
 for (const backing of ['ci','ui','cg','prepared','ss','sdrCG','sdr','io','snapshot','encoded']) {
   const s=simulate({backing,missingSpace:backing==='ci'});
@@ -230,6 +272,7 @@ for(const snapshotKind of ['wrapper','direct','options'])for(const action of ['c
     assert.equal(s.blocks,1);assert.equal(s.renderScale,1);assert.equal(s.range,2);
     assert.deepEqual(s.attempts,[]);assert.equal(s.draws.length,full?1:2);
     assert.equal(s.writes.length,Number(action==='copy'));assert.equal(s.shares.length,Number(action==='share'));
+    assert.equal(s.permissions.length+s.photos.length,0);
     assert.equal(s.strings.length,Number(action==='ocr'));assert.equal(s.ocr.length,Number(action==='ocr'));
     const result=action==='ocr'?s.ocr[0]:(s.writes[0]||s.shares[0]).data;
     if(full)assert.equal(result,frozen.data);
@@ -283,7 +326,7 @@ for(const mode of ['cancel','lock','lockComplete','disable','invalid','lateCance
   if(mode==='disable')s.enable(false);
   if(mode==='invalid'){s.action('copy:0,0,1180,2556');assert.equal(s.returns.length,1);s.action('cancel')}
   if(mode.startsWith('late')){
-    s.title='Snip:2:ocr:0,0,500,300';s.tick(140);assert.equal(s.ocr.length,1);
+    s.title='Snip:2:ocr:0,0,500,300';s.tick(100);assert.equal(s.ocr.length,1);
     if(mode==='lateLock')s.locked=true;
     else s.title='Snip:3:cancel';
   }
@@ -317,7 +360,7 @@ for(const renderer of ['absent','nil','silent','throw'])for(const png of ['nil',
     assert.deepEqual(s.writes[0].data.first,[900,2400]);assert.deepEqual(s.writes[0].data.last,[1178,2555]);
   }
 }
-for(const action of ['copy','share','ocr']){
+for(const action of ['copy','share','ocr','save','both']){
   const s=simulate({renderer:'ok',ignoreCrop:true});s.begin();
   s.action(action+':100,20,50,45');noExport(s);
   assert(s.visible);assert.match(s.returns[0],/無法裁切/);
@@ -329,5 +372,81 @@ for(const action of ['copy','share','ocr']){
   assert.deepEqual(s.draws[1],[-20,-40,786,1704]);
   assert.deepEqual(s.writes[0].data.first,[20,40]);assert.deepEqual(s.writes[0].data.last,[219,139]);
 }
-assert(!/performTakeScreenshotAction\(|_sendEnvironmentDescription|_saveImageToPhotoLibrary|UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary/.test(pkg.script));
+assert(!/performTakeScreenshotAction\(|_sendEnvironmentDescription|_saveImageToPhotoLibrary|PHAsset\.fetch|requestImageDataForAsset/.test(pkg.script));
 console.log('PASS frozen frame, region/full exports, copy & share crop identity, text-only Vision, no implicit Photos writes, policy/lock/cancel/gesture gates, rotation, manual import and fallback images');
+for(const action of ['save','both'])for(const full of [false,true]){
+  const s=simulate({renderer:'ok',backing:'ss',photoStatus:full?4:3});
+  s.begin();const frozen=s.displayed;
+  const rect=full?'0,0,1179,2556':'81,103,413,165';
+  s.action(action+':'+rect);
+  assert.equal(s.photos.length,1,s.log.join('\n'));
+  const stored=s.photos[0];
+  assert.equal(s.writes.length,Number(action==='both'));
+  if(action==='both')assert.equal(s.writes[0],stored);
+  if(full)assert.equal(stored,frozen);
+  else {
+    assert.notEqual(stored,frozen);assert.deepEqual(stored.data.first,[81,103]);
+    assert.deepEqual(stored.data.last,[493,267]);
+    assert.deepEqual([stored.data.width,stored.data.height],[413,165]);
+  }
+  assert.deepEqual(s.permissions,[1]);
+  assert.equal(s.stock+s.shares.length+s.ocr.length+s.reads,0);
+  assert.equal(s.captures,1);
+  assert.equal(s.toast,action==='save'?'已儲存到照片':'已儲存並複製');
+  s.photoDone();s.tick(600);assert.equal(s.photos.length,1);
+}
+for(const status of [1,2]){
+  const s=simulate({photoStatus:status});s.begin();s.action('both:11,13,233,145');
+  assert.equal(s.writes.length,1);assert.equal(s.photos.length+s.shares.length,0);
+  assert.match(s.returns.at(-1),/已複製，沒有新增照片權限/);assert(s.displayed);
+}
+for(const options of [{classesAvailable:false},{photoResult:'unsupported'},{photoStatus:0}]){
+  const s=simulate(options);s.begin();s.action('both:4,10,235,107');s.tick(1200);
+  assert.equal(s.photos.length,0);assert.equal(s.shares.length,1);assert.equal(s.shares[0],s.writes[0]);
+  assert.deepEqual(s.shares[0].data.first,[4,10]);assert.equal(s.shares[0].data.width,235);
+  assert(!s.toast);assert(s.returns.some(code=>code.includes('請選「儲存影像」')));
+}
+for(const photoResult of ['error','throw','pending']){
+  const s=simulate({photoResult});s.begin();s.action('both:4,10,235,107');
+  if(photoResult==='pending'){
+    s.action('both:0,0,1179,2556');
+    assert.equal(s.photos.length,1);assert.equal(s.writes.length,1);assert(!s.toast);
+    s.tick(20200);
+    assert(!s.displayed);assert.match(s.toast,/已複製，請到照片確認儲存結果/);
+    s.photoDone();s.tick(100);assert(!s.log.some(line=>line.includes('已儲存')));
+    continue;
+  }
+  assert(s.displayed);assert(!s.toast);assert.match(s.returns.at(-1),/已複製/);
+  assert(!s.log.some(line=>line.includes('已儲存')));
+}
+{
+  const s=simulate({copyFailed:true});s.begin();s.action('both:24,30,210,210');
+  assert.equal(s.photos.length,1);assert.equal(s.writes.length,0);assert.equal(s.toast,'已儲存，複製失敗');
+  const late=simulate({photoResult:'pending'});late.begin();late.action('save:12,14,100,104');
+  late.locked=true;late.tick(100);late.photoDone();late.tick(1000);assert(!late.visible);assert(!late.toast);
+  for(const event of ['lock','cancel']){
+    const q=simulate();q.begin();q.title='Snip:2:both:10,10,120,120';q.tick(55);
+    if(event==='lock')q.locked=true;
+    else q.title='Snip:3:cancel';
+    q.tick(500);noExport(q);assert(!q.visible);
+  }
+}
+for(const material of ['glass','blur']){
+  const s=simulate({renderer:'ok',material});s.begin();
+  assert.match(s.html,/data-tools="native"/);
+  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,9);
+  assert(s.panels.every(p=>p.effect===material));
+  assert.deepEqual(s.panels[0].frame,[75,60,243,54]);
+  assert(s.panels[1].hidden);assert(s.animations.length>0);
+  s.action('layout:0,0,393,852,75,60,243,54,10,532,370,64,0,0');
+  assert.deepEqual(s.panels[1].frame,[10,532,370,64]);assert(!s.panels[1].hidden);
+  for(const b of s.buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
+  for(const id of [1,2,4,5,6,7,8,9])s.buttons[id-1].tap();
+  assert.deepEqual(s.returns,['region','full','reset','share','ocr','copy','save','both'].map(id=>'window.tool("'+id+'")'));
+  s.action('layout:0,0,393,852,0,0,0,0,0,0,0,0,0,0');
+  assert(s.panels.every(p=>p.hidden));const count=s.animations.length;
+  s.action('layout:0,0,393,852,75,60,243,54,20,532,326,64,1,1');
+  assert.equal(s.animations.length,count);assert(s.buttons[3].hidden);
+  s.buttons[2].tap();assert(!s.visible);noExport(s);
+}
+console.log('PASS 0.3.1: native glass/blur, explicit Photos writes, exact crop and clipboard identity, denied/unsupported/failed/pending saves, lock, cancel and duplicate taps');

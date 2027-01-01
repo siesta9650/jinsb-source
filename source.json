@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "框選截圖 · Snip",
-   "version": "0.3.0",
+   "version": "0.3.1",
    "author": "ting",
    "section": "Utilities",
-   "description": "按截圖鍵定格畫面，選擇區域或全螢幕，分享、複製圖片或用 OCR 複製文字。",
-   "file": "packages/com.ting.snip-0.3.0.json",
-   "sha256": "4e9f56ac7debd6cfe3e82d833d22e2df8c2a679ae65fc14c4897d381bb30365d",
+   "description": "按截圖鍵定格畫面，選區域或全螢幕，儲存、複製、分享圖片或用 OCR 複製文字。",
+   "file": "packages/com.ting.snip-0.3.1.json",
+   "sha256": "b6e3410cfadd308d787f54975df9249830e3c639939e7288f50f4339d3caf537",
    "icon": "icons/com.ting.snip.png"
   }
  ]

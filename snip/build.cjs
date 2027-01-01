@@ -8,6 +8,8 @@ function compile() {
   const html = read('editor.html');
   new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   pkg.script = read('tweak.js').replace('__VERSION__', pkg.version)
+    .replace('__TOOLBAR__', () => read('toolbar.js').trim().replace(/^/gm,'  '))
+    .replace('__PHOTOS__', () => read('photos.js').trim().replace(/^/gm,'  '))
     .replace('__EDITOR__', () => JSON.stringify(html));
   return pkg;
 }

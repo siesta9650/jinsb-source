@@ -62,7 +62,11 @@ const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
       await drag(38,135,55,140);
       await drag(160,210,143,189);
       assert.deepEqual(await rect(),{x:38,y:119,width:229,height:149});
-      await tap('full');await tap('region');
+      await tap('full');
+      // On short/narrow screens the same touch can land over a newly
+      // repositioned save button. It must not dispatch a second action.
+      assert.doesNotMatch(await page.title(),/:(?:save|both):/);
+      await tap('region');
       assert.deepEqual(await rect(),{x:38,y:119,width:229,height:149});
       await tap('ocr');
       assert.match(await page.title(),/:ocr:114,357,687,447$/);
@@ -73,6 +77,17 @@ const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
       await tap('share');
       assert.match(await page.title(),/:share:114,357,687,447$/);
       await page.evaluate(()=>window.resumeEditor(''));
+      for(const action of ['save','both']){
+        await tap(action);
+        assert.match(await page.title(),new RegExp(':'+action+':114,357,687,447$'));
+        assert(await page.locator('#'+action).isDisabled());
+        await page.evaluate(()=>window.resumeEditor(''));
+        await tap('full');
+        await tap(action);
+        assert.match(await page.title(),new RegExp(':'+action+':0,0,'+width*3+','+height*3+'$'));
+        await page.evaluate(()=>window.resumeEditor(''));
+        await tap('region');
+      }
       await tap('reset');
       assert.equal(await rect(),null);
       await drag(5,6,width-2,height-2);
@@ -96,7 +111,30 @@ const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
       assert.match(await page.title(),/:cancel$/);
       assert.deepEqual(errors,[]);
       await page.close();
-      console.log('PASS',width,height,'region/full, move, resize, copy, share, OCR, bounds, touch, rotation and explicit cancel');
+      console.log('PASS',width,height,'region/full, move, resize, copy, share, OCR, save, save+copy, bounds, touch, rotation and explicit cancel');
     }
+    const native=await browser.newPage({viewport:{width:393,height:852},reducedMotion:'reduce'});
+    await native.setContent(editor.replace('__SIZE__','[1179,2556]').replace('__TOOLS__','native'));
+    assert.match(await native.title(),/^Snip:1:layout:0,0,393,852,\d+,\d+,\d+,54,0,0,0,0,0,1$/);
+    const tool=id=>native.evaluate(value=>window.tool(value),id);
+    await tool('full');
+    assert.match(await native.title(),/:layout:.*?,326,64,1,1$/);
+    assert(!await native.locator('#actions').isVisible());
+    await tool('both');
+    const once=await native.title();
+    assert.match(once,/:both:0,0,1179,2556$/);
+    await tool('save');assert.equal(await native.title(),once);
+    await native.evaluate(()=>window.resumeEditor('儲存失敗'));
+    await tool('region');
+    await native.mouse.move(38,135);await native.mouse.down();
+    assert.match(await native.title(),/,0,0,0,0,0,0,0,0,0,1$/);
+    await native.mouse.move(268,289);await native.mouse.up();
+    assert.match(await native.title(),/,370,64,0,1$/);
+    await tool('save');
+    assert.match(await native.title(),/:save:114,405,690,462$/);
+    await native.evaluate(()=>{window.resumeEditor('');window.showWebTools()});
+    assert(await native.locator('#actions').isVisible());
+    await native.close();
+    console.log('PASS native toolbar geometry, reduced motion, bridge, repeat taps and fallback');
   } finally { await browser.close(); }
 })().catch(e=>{ console.error(e);process.exitCode=1; });

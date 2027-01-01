@@ -1,4 +1,4 @@
-// One in-memory snapshot per explicit screenshot key press. No automatic Photos export.
+// One frozen frame per key press. Only the two explicit save actions add a photo.
 (() => {
   'use strict';
   const editor = __EDITOR__;
@@ -6,6 +6,7 @@
   const clear = () => cls('UIColor').clearColor();
   const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const now = () => Date.now();
+  let reducedMotion = false;
   let enabled = false, toggle, session = null, poll = null, opening = false;
   function active() { return enabled && !!(pref('native') ?? true); }
   function locked() {
@@ -14,6 +15,8 @@
     const lock = manager.sharedInstance();
     return !lock || !lock.respondsToSelector_('isUILocked') || !!lock.isUILocked();
   }
+__TOOLBAR__
+__PHOTOS__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
   // keep their ordinary UIKit behavior.
   let EditorController = null;
@@ -21,7 +24,9 @@
     try {
       EditorController = newClass('TingSnipEditorController','UIViewController',{
         'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
-        'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true]
+        'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
+        'snipTool:':['v24@0:8@16',toolPressed],
+        'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
     } catch (_) {}
   }
@@ -35,6 +40,8 @@
     if (s.share) s.root.dismissViewControllerAnimated_completion_(false, null);
     if (s.image) s.image.setImage_(null);
     if (s.web) s.web.stopLoading();
+    s.saving = null;
+    s.bars = null;
     s.input = null;
     s.win.setRootViewController_(null);
     if (restore && !locked() && !optional(s.previousKey, 'isHidden')) optional(s.previousKey,'makeKeyWindow');
@@ -63,13 +70,14 @@
       optional(root.view(), 'setExclusiveTouch:', true);
     }
     whenGone(win, 'setHidden:', 1);
-    poll = every(0.10, checkUI);
+    poll = every(role === 'editor' ? 0.05 : 0.10, checkUI);
     return s;
   }
   function toast(message) {
     const [, , w, h] = screen.bounds();
-    const width = Math.min(w - 24, 248);
+    const width = Math.min(w - 24, Math.max(180, message.length*16+42));
     const s = createWindow([(w-width)/2, h-132, width, 46], 1800);
+    s.reduced = reducedMotion;
     s.win.setUserInteractionEnabled_(false);
     const label = cls('UILabel').alloc().initWithFrame_([0,0,width,46]);
     label.setText_(message);
@@ -81,6 +89,8 @@
     label.setBackgroundColor_(black());
     s.root.view().addSubview_(label);
     s.win.setHidden_(false);
+    if (!s.reduced) animate(label,'opacity',0,1,0.15);
+    after(1.57,()=>{if(session===s && !s.reduced) animate(label,'opacity',1,0,0.25);});
   }
   function fail(message) {
     close();
@@ -135,7 +145,9 @@
     scroll.setScrollEnabled_(false);
     scroll.setBounces_(false);
     view.addSubview_(web);
-    web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size)), null);
+    s.bars = makeBars(s);
+    web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
+      .replace('__TOOLS__',s.bars?'native':'web'), null);
   }
 
   function validRect(rect, size) {
@@ -361,17 +373,18 @@
     return lines.join('\n');
   }
   function resume(s, message) {
-    if (session !== s) return;
+    if (session !== s || s.leaving) return;
     s.busy = false;
     s.web.evaluateJavaScript_completionHandler_('window.resumeEditor('+JSON.stringify(message)+')',null);
   }
   function stillEditing(s) {
-    if (session !== s) return false;
-    if (!enabled || locked() || /:cancel$/.test(s.web.title() || '')) { close(); return false; }
+    if (session !== s || s.leaving) return false;
+    if (!enabled || locked()) { close(); return false; }
+    if (/:cancel$/.test(s.web.title() || '')) { dismiss(s); return false; }
     return true;
   }
   function commit(s, action, rect) {
-    if (s.busy) return;
+    if (s.busy || s.leaving) return;
     if (!validRect(rect, s.size)) { resume(s,'請重新框選'); return; }
     s.busy = true;
     const full = rect[2] === s.size[0] && rect[3] === s.size[1];
@@ -403,14 +416,18 @@
           try { cls('UIPasteboard').generalPasteboard().setString_(text); }
           catch (_) { resume(s,'無法複製文字'); return; }
           log('Snip · 已複製辨識文字');
-          close();
-          toast('已複製辨識文字');
+          dismiss(s,()=>toast('已複製辨識文字'));
         });
         return;
       }
       if (!stillEditing(s)) return;
-      close();
-      try { finish(job,result); } catch (_) { fail('無法輸出選區'); }
+      if (action==='save' || action==='both') {
+        savePhoto(s,job,result.image);
+        return;
+      }
+      dismiss(s,()=>{
+        try { finish(job,result); } catch (_) { fail('無法輸出選區'); }
+      });
     });
   }
   function checkUI() {
@@ -429,7 +446,8 @@
         }
         return;
       }
-      if (!s.web) return;
+      if (!s.web || s.leaving) return;
+      if (s.saving && now()>=s.saving.deadline) { checkSaveDeadline(s); return; }
       const frame = screen.bounds();
       if (frame[2]>0 && frame[3]>0 && frame.join() !== s.frame.join()) {
         s.frame = frame;
@@ -441,15 +459,18 @@
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
-      const match = /^Snip:\d+:(cancel|layout|copy|share|ocr)(?::([\d.,-]+))?$/.exec(title);
+      const match = /^Snip:\d+:(cancel|layout|copy|share|ocr|save|both)(?::([\d.,-]+))?$/.exec(title);
       if (!match) return;
       const action = match[1];
-      if (action === 'cancel') { close(); return; }
+      if (action === 'cancel') { dismiss(s); return; }
       const rect = (match[2] || '').split(',').map(Number);
       if (action === 'layout') {
-        if (rect.length !== 4 || !rect.every(Number.isFinite) || rect[2] <= 0 || rect[3] <= 0) return;
-        s.image.setFrame_(rect);
-        if (!s.ready) log('Snip · ' + (s.captured ? '定格' : '手動') + '框選已就緒');
+        if ((rect.length !== 4 && rect.length !== 14) || !rect.every(Number.isFinite) || rect[2] <= 0 || rect[3] <= 0) return;
+        s.image.setFrame_(rect.slice(0,4));
+        updateBars(s,rect);
+        reducedMotion = !!s.reduced;
+        if (!s.ready) log('Snip · ' + (s.captured ? '定格' : '手動') + '框選已就緒 · ' +
+          (s.bars ? '原生工具列' : '網頁工具列'));
         s.ready = true;
       } else {
         // A quick tap can replace the layout title before the first poll.
