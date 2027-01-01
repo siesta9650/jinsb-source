@@ -1,8 +1,7 @@
 // Run with Playwright using CHROME_PATH for an external Chromium build.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const { chromium } = require('playwright');
-const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
+const editor = require('./build.cjs').editorHTML();
 
 (async () => {
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -25,7 +24,7 @@ const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
       const tap=id=>page.locator('#'+id).tap({timeout:1800});
       const checkTools=async()=>{
         const controls=[];
-        for (const selector of ['#modes','#actions','output']) {
+        for (const selector of ['#modes','#tools','#actions','output']) {
           const r=await page.locator(selector).boundingBox();
           assert(r.x>=0 && r.y>=0 && r.x+r.width<=width && r.y+r.height<=height,selector);
           for (const a of controls)assert(a.y+a.height<=r.y||r.y+r.height<=a.y||a.x+a.width<=r.x||r.x+r.width<=a.x,selector+' overlaps');
@@ -39,6 +38,29 @@ const editor = fs.readFileSync(__dirname+'/editor.html','utf8');
       await checkTools();
       assert.equal(await show(),width*3+' × '+height*3);
       assert(!await page.locator('#reset').isVisible());
+      for(const name of ['pen','shape','text','mosaic']){
+        await tap(name);
+        if(name==='mosaic'){
+          await page.evaluate(()=>window.loadMosaic(''));
+          assert.match(await page.locator('#hint').textContent(),/重試/);
+        }
+        const panels=[];
+        for(const id of ['#box','#history','#palette','#tools']){
+          const p=await page.locator(id).boundingBox();
+          assert(p.x>=0&&p.x+p.width<=width&&p.y>=0&&p.y+p.height<=height,id+' exceeds screen');
+          for(const a of panels)assert(a.y+a.height<=p.y||p.y+p.height<=a.y||
+            a.x+a.width<=p.x||p.x+p.width<=a.x,id+' obscures editing');
+          panels.push(p);
+        }
+        assert(await page.locator('#palette').evaluate(el=>el.scrollWidth<=el.clientWidth));
+        if(name==='pen'){
+          const p=panels[0];
+          await drag(p.x+8,p.y+8,p.x+p.width-8,p.y+p.height-8);
+          assert(await page.locator('#ink').isVisible());
+          await tap('undo');
+        }
+      }
+      await tap('done');
       await drag(40,113,220,187);
       assert.deepEqual(await rect(),{x:0,y:0,width,height});
       await tap('ocr');

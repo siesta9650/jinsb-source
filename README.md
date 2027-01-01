@@ -12,7 +12,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 - **MyGO!!!!! 充電動畫** — 插上充電線時播放手寫標誌動畫。
 - **BanG Dream! it's Ayon!!** — 愛音與爽世的 Live2D 桌寵，支援雙人對話，模型僅從 GitHub 下載。
 - **AppData（中文版）** — 長按 App 圖示管理 App 資料，原作者 ZYN。
-- **框選截圖 · Snip（實驗版）** — 按截圖鍵定格，選區域或全螢幕，儲存、複製、分享或用 OCR 複製文字。
+- **框選截圖 · Snip（實驗版）** — 框選或全螢幕截圖，支援畫筆、形狀、文字、馬賽克、儲存、複製、分享與 OCR。
 
 ## Ayon 素材來源與 AI 使用
 

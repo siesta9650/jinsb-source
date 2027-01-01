@@ -2,7 +2,7 @@
 <html lang="zh-Hant" data-tools="__TOOLS__">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Snip:loading</title>
 <style>
 *{box-sizing:border-box;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -10,7 +10,7 @@
 html,body,main{position:fixed;inset:0;margin:0;overflow:hidden;background:transparent}
 #stage{position:absolute;cursor:crosshair}
 #mask{position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#02040a66}
-#shade{box-shadow:0 0 0 8000px #02040a89}
+#shade{box-shadow:0 0 0 8000px #02040a89;overflow:hidden}
 #box,#shade{position:absolute;pointer-events:none}
 #box{outline:2px solid var(--blue);box-shadow:inset 0 0 0 1px #06233d82}
 i{width:12px;height:12px;background:#fff;border:1.5px solid var(--blue);border-radius:50%;position:absolute;transform:translate(-50%,-50%);box-shadow:0 1px 4px #0005}
@@ -41,7 +41,47 @@ button[aria-pressed=true]{color:white;background:#ffffff2e;box-shadow:inset 0 1p
 [hidden]{display:none!important}
 /* The native bars sit above the web canvas. The DOM provides their layout and
    remains the fallback when the host cannot create UIKit targets. */
-html[data-tools="native"] nav{visibility:hidden;pointer-events:none}
+html[data-tools="native"] :is(#modes,#actions){visibility:hidden;pointer-events:none}
+#tools,#history,#palette{--entry:6px}
+#tools button{flex:1;padding:0 4px;font-size:14px;gap:5px}
+#tools button:last-child{flex:1.18}
+#tools button[aria-pressed=true],#done,#applyText{background:#087bf3}
+#history button{padding:0 11px}
+#history #done{margin-left:6px;padding:0 18px}
+#history button:disabled{opacity:.36}
+#palette{padding:5px 8px;flex-direction:column;gap:0;border-radius:24px}
+#palette>div{width:100%;display:flex;align-items:center;justify-content:center}
+#palette button{padding:0 5px;flex:1}
+#colors button{min-width:0}
+#colors span{width:25px;height:25px;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff5c}
+#colors button[aria-pressed=true]{box-shadow:none;background:transparent}
+#colors [aria-pressed=true] span{outline:2px solid white;outline-offset:3px}
+#options button{font-size:14px}
+#options .separator{width:1px;height:20px;margin:0 5px;background:#ffffff3d}
+#weight{display:flex;align-items:center;justify-content:center;min-width:35px;font:600 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}
+#deleteText{color:#ff7676}
+#hint{font-size:13px;color:#e1e8f5;padding:0 8px;text-align:center;flex:1}
+#palette.wide{flex-direction:row;gap:8px;border-radius:27px}
+#palette.wide #colors{flex:1}
+#palette.wide #options{width:260px}
+#palette.wide #options button{min-width:40px}
+#stage #ink,#textBox{position:absolute;pointer-events:none}
+#textBox{outline:1.5px dashed #fff;outline-offset:2px;box-shadow:0 0 0 3px #007affb8;background:#007aff0d}
+.marking #stage{cursor:crosshair}
+.marking #mask{overflow:visible}
+.marking #shade{box-shadow:0 0 0 max(100vw,100vh) #10141c}
+.marking #box,.marking #stage.full #box{box-shadow:0 3px 18px #0003;outline:1px solid #ffffff45}
+.marking #box i{display:none}
+.marking nav{background:linear-gradient(160deg,#363e4d,#212631)}
+#compose{position:fixed;inset:0;background:#060a14a6;display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 12px) 10px 0}
+#compose section{width:min(100%,390px);border-radius:22px;background:#272d39;padding:6px 10px 12px;box-shadow:0 8px 36px #0007}
+#compose header{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+#compose button{height:38px}
+textarea{display:block;width:100%;resize:none;border:none;border-radius:13px;outline:0;padding:10px 12px;font:500 18px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;background:#131821;color:white;touch-action:auto;-webkit-user-select:text;user-select:text}
+@media(orientation:portrait){#compose{padding-top:max(64px,env(safe-area-inset-top))}}
+@media(orientation:landscape){textarea{height:48px}#compose{padding-top:5px}#compose section{padding:4px 8px 8px}}
+@media(max-width:359px){#tools button{font-size:13px;gap:3px}#palette{padding:4px}#options button{font-size:13px;padding:0 2px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
 @media(prefers-reduced-motion:no-preference){
   main{animation:reveal .17s ease-out}
   nav{animation:appear .21s cubic-bezier(.2,.78,.26,1)}
@@ -56,7 +96,7 @@ html[data-tools="native"] nav{visibility:hidden;pointer-events:none}
 }
 </style>
 <main><div id="stage">
-<div id="mask"><div id="shade" hidden></div></div>
+<div id="mask"><div id="shade" hidden><canvas id="ink" hidden></canvas><div id="textBox" hidden></div></div></div>
 <div id="box" hidden><i></i><i class="r"></i><i class="b"></i><i class="r b"></i>
 <i class="h"></i><i class="v"></i><i class="v r"></i><i class="h b"></i></div>
 </div></main>
@@ -75,6 +115,37 @@ html[data-tools="native"] nav{visibility:hidden;pointer-events:none}
 <button id="save" title="儲存到照片"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>儲存</button>
 <button id="both" title="儲存並複製"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M15 4V3H3v12h1m10-5v8m-3-3 3 3 3-3"/></svg>儲存並複製</button>
 </nav>
+<nav id="tools" aria-label="標註工具" hidden>
+<button id="pen"><svg viewBox="0 0 24 24"><path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5M4 15l5 5"/></svg>筆畫</button>
+<button id="shape"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="12.5" height="12.5" rx="2"/><path d="M16 9a6.2 6.2 0 1 1-7 7"/></svg>形狀</button>
+<button id="text"><svg viewBox="0 0 24 24"><path d="M4 8V4h16v4m-8-4v16m-4 0h8" stroke-width="2.3"/></svg>文字</button>
+<button id="mosaic"><svg viewBox="0 0 24 24" stroke="none" fill="currentColor" style="fill:currentColor;stroke:none"><path d="M3 3h6v6H3zm12 0h6v6h-6zM9 9h6v6H9zm-6 6h6v6H3zm12 0h6v6h-6z"/><path opacity=".4" d="M9 3h6v6H9zM3 9h6v6H3zm12 0h6v6h-6zM9 15h6v6H9z"/></svg>馬賽克</button>
+</nav>
+<nav id="history" aria-label="標註操作" hidden>
+<button id="exit" aria-label="取消截圖"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+<button id="undo" aria-label="復原"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h10a7 7 0 0 1 7 7v2"/></svg></button>
+<button id="redo" aria-label="重做"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m6-6H11a7 7 0 0 0-7 7v2"/></svg></button>
+<button id="done">完成</button>
+</nav>
+<nav id="palette" aria-label="標註設定" hidden>
+<div id="colors" role="group" aria-label="調色盤"></div>
+<div id="options">
+<button id="square" aria-label="正方形"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></button>
+<button id="arrow" aria-label="箭頭"><svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 4h11v11"/></svg></button>
+<button id="ellipse" aria-label="橢圓"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="7"/></svg></button>
+<span id="hint"></span>
+<button id="editText" aria-label="編輯文字">編輯</button>
+<button id="deleteText" aria-label="刪除文字"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
+<span class="separator"></span>
+<button id="smaller" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+<span id="weight"></span>
+<button id="larger" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+</div>
+</nav>
+<div id="compose" role="dialog" aria-label="輸入文字" aria-modal="true" hidden>
+<section><header><button id="discardText">取消</button><strong>輸入文字</strong><button id="applyText">確定</button></header>
+<textarea id="draft" maxlength="240" rows="3" placeholder="輸入文字…" aria-label="標註文字" autocomplete="off" spellcheck="false"></textarea></section>
+</div>
 <script>
 'use strict';
 const [W,H]=__SIZE__;
@@ -91,6 +162,8 @@ function position(el,x,y,w,h){
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const native=()=>document.documentElement.dataset.tools==='native';
 let lastLayout='', leaving=false;
+const tools=$('#tools');
+/*__MARKUP__*/
 function bounds(el){
   // offset* ignores the animation transform applied to the web fallback.
   return el.hidden?[0,0,0,0]:[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight];
@@ -99,13 +172,14 @@ function sync(force=false){
   if(busy||leaving)return;
   const r=stage.getBoundingClientRect(),values=[r.x,r.y,r.width,r.height];
   if(native()||reduce.matches)values.push(...bounds(modes),...bounds(bar),+full,+reduce.matches);
-  const data=values.join(',');
-  if(force||lastLayout!==data){lastLayout=data;announce('layout:'+data)}
+  const data=(markup.waiting()?'mosaic:':'layout:')+values.join(',');
+  if(force||lastLayout!==data){lastLayout=data;announce(data)}
 }
 function layout(){
   const k=Math.min(innerWidth/W,innerHeight/H);
   if(!k)return;
-  position(stage,(innerWidth-W*k)/2,(innerHeight-H*k)/2,W*k,H*k);
+  markup.interrupt();
+  if(!markup.active())position(stage,(innerWidth-W*k)/2,(innerHeight-H*k)/2,W*k,H*k);
   if(drag){sel=drag.before;drag=null}
   draw();
 }
@@ -114,11 +188,15 @@ function draw(){
 }
 function paint(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
-  box.hidden=shade.hidden=output.hidden=!ok;
+  const marking=markup.active(), wide=safe.width>=525 && innerWidth>innerHeight;
+  box.hidden=shade.hidden=!ok;
+  output.hidden=!ok||marking;
   $('#mask').style.background=ok?'transparent':'';
   stage.classList.toggle('full',full);
-  modes.hidden=!!drag;
-  bar.hidden=!!drag||!ok;
+  modes.hidden=!!drag||marking;
+  bar.hidden=!!drag||!ok||marking;
+  tools.hidden=!!drag||!ok;
+  for(const button of tools.children)button.disabled=busy;
   reset.hidden=full;
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
@@ -127,28 +205,40 @@ function paint(){
   const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
+  tools.style.width=Math.min(safe.width,wide?274:full?326:370)+'px';
+  if(marking)markup.fit(safe,wide);
   const r=stage.getBoundingClientRect();
   const x=sel.x*r.width/W,y=sel.y*r.height/H,w=sel.w*r.width/W,h=sel.h*r.height/H;
   for(const el of [box,shade])position(el,x,y,w,h);
+  markup.align(w,h);
+  if(marking)return;
   box.classList.toggle('narrow', w<68);box.classList.toggle('short',h<68);
   const left=x+r.left,top=y+r.top,bottom=top+h;
   output.textContent=message||sel.w+' × '+sel.h;
   // Move the mode switch out of the way for a small selection at the top.
+  const stack=wide||drag?0:tools.offsetHeight+7;
+  const groupH=bar.offsetHeight+stack;
   const dockLow=!drag&&!full&&top<safe.top+modes.offsetHeight+20&&
-    bottom+bar.offsetHeight+output.offsetHeight+48<safe.bottom-modes.offsetHeight;
-  if(dockLow)place(modes,cx(modes),safe.bottom-modes.offsetHeight);
+    bottom+groupH+output.offsetHeight+48<safe.bottom-modes.offsetHeight;
+  const modeY=dockLow?safe.bottom-modes.offsetHeight:safe.top+6;
+  if(wide&&!drag){
+    const start=safe.left+(safe.width-tools.offsetWidth-modes.offsetWidth-8)/2;
+    place(modes,start,modeY);place(tools,start+modes.offsetWidth+8,modeY);
+  }else place(modes,cx(modes),modeY);
   const minY=drag||dockLow?safe.top:safe.top+modes.offsetHeight+16;
   const maxY=dockLow?safe.bottom-modes.offsetHeight-10:safe.bottom;
-  const below=bottom+14, above=top-14-bar.offsetHeight;
-  const atBottom=maxY-bar.offsetHeight;
+  const below=bottom+14, above=top-14-groupH;
+  const atBottom=maxY-groupH;
   const by=full?atBottom:below<=atBottom?Math.max(minY,below):above>=minY?above:atBottom;
   const ox=full?cx(output):clamp(left,safe.left,safe.right-output.offsetWidth);
   let oy=top-output.offsetHeight-13;
   if(full||(!drag&&by===above))oy=by-output.offsetHeight-9;
-  if(oy<minY)oy=by+bar.offsetHeight+9+output.offsetHeight<=maxY&&!drag?
-    by+bar.offsetHeight+9:clamp(top+14,minY,by-output.offsetHeight-9);
+  if(oy<minY||oy+output.offsetHeight>by&&oy<by+groupH)oy=by+groupH+9+output.offsetHeight<=maxY&&!drag?
+    by+groupH+9:clamp(top+14,minY,by-output.offsetHeight-9);
   place(output,ox,clamp(oy,minY,maxY-output.offsetHeight));
-  place(bar,full?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth),by);
+  const bx=full?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth);
+  if(!wide)place(tools,bx,by);
+  place(bar,bx,by+stack);
 }
 function point(e){
   const r=stage.getBoundingClientRect();
@@ -156,6 +246,7 @@ function point(e){
           y:clamp(Math.round((e.clientY-r.top)*H/r.height),0,H)};
 }
 stage.onpointerdown=e=>{
+  if(markup.active()){markup.start(e);return}
   if(busy||full||drag||!e.isPrimary||e.button!==0)return;
   message='';
   stage.setPointerCapture(e.pointerId);
@@ -189,14 +280,16 @@ function update(e){
   }
   draw();
 }
-stage.onpointermove=update;
+stage.onpointermove=e=>markup.active()?markup.move(e):update(e);
 stage.onpointerup=e=>{
+  if(markup.active()){markup.end(e);return}
   if(!drag||drag.id!==e.pointerId)return;
   update(e);
   if(!sel.w||!sel.h)sel=drag.before;
   drag=null;draw();
 };
 stage.onpointercancel=stage.onlostpointercapture=e=>{
+  if(markup.active()){markup.interrupt(e);return}
   if(drag&&drag.id===e.pointerId){sel=drag.before;drag=null;draw()}
 };
 $('#cancel').onclick=()=>{busy=true;announce('cancel')};
@@ -208,18 +301,18 @@ $('#region').onclick=()=>{
   if(busy||!full||drag)return;
   full=false;sel=previous;previous=null;message='';draw();
 };
-reset.onclick=()=>{if(busy||full)return;sel=null;message='';draw()};
+reset.onclick=()=>{if(busy||full)return;sel=null;message='';markup.reset();draw()};
 for(const b of [copy,share,ocr,save,both]) b.onclick=()=>{
-  if(busy||!sel||drag)return;
+  if(busy||!sel||drag||markup.active())return;
   busy=true;
   message=({ocr:'正在辨識文字…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id];
   draw();
-  announce(b.id+':'+[sel.x,sel.y,sel.w,sel.h].join(','));
+  markup.send(b.id,[sel.x,sel.y,sel.w,sel.h]);
 };
-window.resumeEditor=text=>{if(!leaving){busy=false;message=text;lastLayout='';draw()}};
+window.resumeEditor=text=>{if(!leaving){markup.clearTransfer();busy=false;message=text;lastLayout='';draw()}};
 window.savingHint=text=>{if(!leaving){message=text;draw()}};
 window.showWebTools=()=>{document.documentElement.dataset.tools='web';draw()};
-window.tool=id=>{if(!leaving&&!drag)document.getElementById(id).click()};
+window.tool=id=>{if(!leaving&&!drag&&!markup.active())document.getElementById(id).click()};
 window.dismissEditor=()=>{leaving=true;busy=true;document.documentElement.classList.add('leaving')};
 // A tap may move a toolbar underneath the same finger. Filter the delayed
 // compatibility click across both bars, including a different target.

@@ -17,6 +17,7 @@
   }
 __TOOLBAR__
 __PHOTOS__
+__INK__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
   // keep their ordinary UIKit behavior.
   let EditorController = null;
@@ -26,6 +27,7 @@ __PHOTOS__
         'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
         'snipTool:':['v24@0:8@16',toolPressed],
+        'userContentController:didReceiveScriptMessage:':['v32@0:8@16@24',receiveInk],
         'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
     } catch (_) {}
@@ -39,6 +41,7 @@ __PHOTOS__
     s.win.setHidden_(true);
     if (s.share) s.root.dismissViewControllerAnimated_completion_(false, null);
     if (s.image) s.image.setImage_(null);
+    detachInk(s);
     if (s.web) s.web.stopLoading();
     s.saving = null;
     s.bars = null;
@@ -131,6 +134,7 @@ __PHOTOS__
     optional(s.root,'setNeedsUpdateOfScreenEdgesDeferringSystemGestures');
     optional(s.root,'setNeedsUpdateOfHomeIndicatorAutoHidden');
     const cfg = config.alloc().init();
+    attachInk(s,cfg);
     const store = cls('WKWebsiteDataStore');
     if (store) cfg.setWebsiteDataStore_(store.nonPersistentDataStore());
     const web = s.web = wk.alloc().initWithFrame_configuration_(frame, cfg);
@@ -225,9 +229,10 @@ __PHOTOS__
     const d = drawing;
     if (!d || d.done) return;
     d.image.drawInRect_(d.rect);
+    if (d.overlay) d.overlay.drawInRect_([0,0,d.width,d.height]);
     d.done = true;
   }
-  function drawBitmap(decoded, rect, width, height, scale) {
+  function drawBitmap(decoded, rect, width, height, scale, overlay, asPNG=false) {
     if (!canDraw || drawing) return null;
     const ui = cls('UIImage');
     const image = decoded.bitmap || optional(ui, 'imageWithCIImage:', decoded.source);
@@ -240,8 +245,12 @@ __PHOTOS__
     optional(format, 'setPreferredRange:', 2); // Standard dynamic range.
     const renderer = cls('UIGraphicsImageRenderer').alloc().initWithSize_format_([width,height], format);
     if (!renderer) return null;
-    const d = drawing = {image, rect, done:false};
+    const d = drawing = {image, rect, width, height, overlay, done:false};
     try {
+      if (asPNG) {
+        const data = renderer.PNGDataWithActions_(drawAction);
+        return d.done ? data : null;
+      }
       const rendered = renderer.imageWithActions_(drawAction);
       const pixels = d.done && optional(rendered, 'CGImage');
       if (!pixels) return null;
@@ -251,9 +260,10 @@ __PHOTOS__
 
   // The nonresident bridge cannot pass a drawing callback. Use an RGB output
   // space independent of the screen's HDR profile, and never encode the source.
-  function encodeCrop(source, rect, scale, live) {
+  function encodeCrop(source, rect, scale, live, overlay) {
     let crop = source.imageByCroppingToRect_(rect);
     if (!crop) throw Error('無法裁切影像');
+    if (overlay) crop = composite(crop,overlay,rect);
     crop = optional(crop, 'imageBySettingProperties:', {}) || crop;
     const ctx = cls('CIContext'), ui = cls('UIImage');
     const context = ctx.contextWithOptions_(null);
@@ -302,10 +312,10 @@ __PHOTOS__
     // UIKit draws from the top left, Core Image crops from the bottom left.
     const inputScale = Number(input.scale()) || 1;
     let image, path = 'UIKit';
-    try { image = drawBitmap(decoded, [-left,-top,w,h], width, height, inputScale); }
+    try { image = drawBitmap(decoded, [-left,-top,w,h], width, height, inputScale, job.overlay); }
     catch (_) { log('Snip · UIKit 繪圖不可用'); }
     if (!image) {
-      const fallback = encodeCrop(source, [ox+left,oy+h-bottom,width,height], inputScale, job.live);
+      const fallback = encodeCrop(source, [ox+left,oy+h-bottom,width,height], inputScale, job.live, job.overlay);
       if (!fallback) throw Error(kind + ' 選區輸出失敗，繪圖 ' + Number(canDraw));
       ({image, path} = fallback);
     }
@@ -383,23 +393,23 @@ __PHOTOS__
     if (/:cancel$/.test(s.web.title() || '')) { dismiss(s); return false; }
     return true;
   }
-  function commit(s, action, rect) {
+  function commit(s, action, rect, overlay=null) {
     if (s.busy || s.leaving) return;
     if (!validRect(rect, s.size)) { resume(s,'請重新框選'); return; }
     s.busy = true;
     const full = rect[2] === s.size[0] && rect[3] === s.size[1];
-    const job = {action,rect,size:s.size,live:s.captured,full};
+    const job = {action,rect,size:s.size,live:s.captured,full,overlay};
     // Give WebKit a frame for the progress label. Keep native calls on the
     // host thread and re-check cancel/lock before touching the pasteboard.
     after(0.03, () => {
       if (!stillEditing(s)) return;
       let result;
       try {
-        result = full && s.captured ? {image:s.input} : render(s.input,job);
+        result = full && s.captured && !overlay ? {image:s.input} : render(s.input,job);
         if (full && s.captured) log('Snip · 全螢幕 ' + action + ' ' + s.size.join('×'));
       } catch (_) {
         log('Snip · 選區繪製失敗');
-        resume(s,'無法裁切，請重新框選');
+        resume(s,overlay?'無法合併標註，請重試':'無法裁切，請重新框選');
         return;
       }
       if (action === 'ocr') {
@@ -459,12 +469,14 @@ __PHOTOS__
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
-      const match = /^Snip:\d+:(cancel|layout|copy|share|ocr|save|both)(?::([\d.,-]+))?$/.exec(title);
+      if (/^Snip:\d+:ink:/.test(title)) { acceptChunk(s,title); return; }
+      s.chunks = null;
+      const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|save|both)(?::([\d.,-]+))?$/.exec(title);
       if (!match) return;
       const action = match[1];
       if (action === 'cancel') { dismiss(s); return; }
       const rect = (match[2] || '').split(',').map(Number);
-      if (action === 'layout') {
+      if (action === 'layout' || action === 'mosaic') {
         if ((rect.length !== 4 && rect.length !== 14) || !rect.every(Number.isFinite) || rect[2] <= 0 || rect[3] <= 0) return;
         s.image.setFrame_(rect.slice(0,4));
         updateBars(s,rect);
@@ -472,6 +484,7 @@ __PHOTOS__
         if (!s.ready) log('Snip · ' + (s.captured ? '定格' : '手動') + '框選已就緒 · ' +
           (s.bars ? '原生工具列' : '網頁工具列'));
         s.ready = true;
+        if (action === 'mosaic' && !s.busy) mosaicPreview(s);
       } else {
         // A quick tap can replace the layout title before the first poll.
         s.ready = true;

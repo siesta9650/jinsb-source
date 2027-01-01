@@ -12,7 +12,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
                    ignoreCrop=false,snapshotKind='wrapper',rotate=false,renderer='absent',
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
-                   photoResult='success',copyFailed=false,classesAvailable=true}={}){
+                   photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false}={}){
   const s={native,open:false,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -54,7 +54,10 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     const values=Array.from(rect,n=>n||0);
     s.draws.push(values);
     const [x,y]=values;
-    target.data=ignoreCrop?tile(0,0,1179,2556):tile(-x||0,-y||0,...target.size);
+    if(sourceImage?.ink){
+      if(failOverlay)throw Error('overlay failed');
+      target.data.ink=sourceImage.ink;
+    }else target.data=ignoreCrop?tile(0,0,1179,2556):tile(-x||0,-y||0,...target.size);
     if(onDraw)onDraw(values,target.size,target.data,sourceImage);
   }
   const bitmap=objc({CIImage:()=>null,CGImage:()=>bitmap,imageOrientation:()=>0,drawInRect_:draw});
@@ -87,7 +90,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     if(type==='PNG'&&png!=='ok'||type==='TIFF'&&!tiff||type==='JPEG'&&!jpeg)return null;
     s.conversions++;
     const [x,y,width,height]=ignoreCrop?[0,0,1179,2556]:crop.rect;
-    return tile(x,2556*ratio-y-height,width,height);
+    return {...tile(x,2556*ratio-y-height,width,height),ink:crop.ink};
   }
   const context=objc({
     workingFormat:()=>31,
@@ -109,6 +112,16 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     scrollView:()=>({setBackgroundColor_:noop,setContentInsetAdjustmentBehavior_:noop,setBounces_:noop,setScrollEnabled_:noop}),
     stopLoading:noop,evaluateJavaScript_completionHandler_:code=>s.returns.push(code),
     title:()=>s.title,loadHTMLString_baseURL_:html=>{s.html=html;s.title='Snip:1:layout:0,0,393,852'+(material?',75,60,243,54,0,0,0,0,0,0':'')}};
+  objc(Object.assign(web,{isEqual_:v=>v===web}));
+  const controller=objc({
+    addScriptMessageHandler_name_:(owner,name)=>{assert.equal(owner,root);s.handler=name},
+    removeScriptMessageHandlerForName_:name=>{assert.equal(name,s.handler);s.handler=null}
+  });
+  s.post=(body,who=root,view=web)=>{
+    assert.equal(s.handler,'snipInk');
+    s.methods['userContentController:didReceiveScriptMessage:'][1](who,noop,controller,
+      {name:()=>s.handler,body:()=>body,webView:()=>view});
+  };
   const screen=objc({bounds:()=>s.screen,scale:()=>3,isEqual_:other=>other===screen});
   const take=()=>{
     s.captures++;s.triggerStates.push(!!s.visible);
@@ -140,6 +153,9 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     UIPasteboard:{generalPasteboard:()=>({hasImages:()=>true,image:()=>{s.reads++;return input},
       setImage_:img=>{if(copyFailed)throw Error('busy');s.writes.push(img)},setString_:value=>s.strings.push(value)})},
     UIScreen:{mainScreen:()=>screen},
+    NSData:alloc({initWithBase64EncodedString_options_:(encoded,options)=>{
+      assert.equal(options,0);return decodeInk&&decodeInk(encoded);
+    }}),
     UIImage:objc({imageWithData_scale_:resultImage,
       imageWithCGImage_scale_orientation_:(pixels,scale,o)=>{assert.equal(o,0);return resultImage(pixels,scale)},
       imageWithCIImage_:ci=>ci===source?{drawInRect_:draw}:null,
@@ -148,6 +164,10 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
       setScale_:v=>s.renderScale=v,setOpaque_:v=>s.opaque=v,setPreferredRange_:v=>s.range=v
     })},
     UIGraphicsImageRenderer:alloc({initWithSize_format_:size=>({
+      PNGDataWithActions_:fn=>{
+        target={size:Array.from(size)};fn();s.thumb=target;
+        return {length:()=>1,base64EncodedStringWithOptions_:()=>preview&&preview(target)};
+      },
       imageWithActions_:fn=>{
         target={size:Array.from(size)};
         if(renderer!=='silent')fn();
@@ -156,7 +176,15 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
       }
     })}),
     CIColor:{colorWithRed_green_blue_alpha_:()=>({colorSpace:()=>1})},
-    CIImage:objc({imageWithCGImage_:img=>img===bitmap||img.width||backing==='cg'?source:null,
+    CIImage:objc({imageWithCGImage_:img=>img.ink?{
+      imageByApplyingTransform_:matrix=>{
+        if(failOverlay)throw Error('composition failed');
+        s.inkMatrix=Array.from(matrix);
+        return {imageByCompositingOverImage_:crop=>({imageByCroppingToRect_:rect=>{
+          assert.deepEqual(Array.from(rect),crop.rect);return {...crop,ink:img.ink};
+        }})};
+      }
+    }:img===bitmap||img.width||backing==='cg'?source:null,
       imageWithIOSurface_:value=>value===surface?source:null,
       alloc:()=>({initWithImage_:()=>backing==='ui'?source:null})}),
     CIContext:objc({contextWithOptions_:()=>context,defaultRGBColorSpace:()=>missingSpace?null:1}),
@@ -177,7 +205,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     }}),
     UIImageView:alloc({initWithImage_:image=>{if(image.symbol)return toolbarObj({setTintColor_:noop,setContentMode_:noop});s.displayed=image;return {setUserInteractionEnabled_:noop,
       setFrame_:r=>s.frames.push(Array.from(r)),setImage_:v=>s.displayed=v}}}),
-    WKWebViewConfiguration:alloc({init:()=>({})}),
+    WKWebViewConfiguration:alloc({init:()=>objc({userContentController:()=>controller})}),
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
   const photoLibrary=objc({
@@ -238,6 +266,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   s.action=action=>{s.title='Snip:'+(++s.seq)+':'+action;s.tick(420)};
   return s;
 }
+if(require.main!==module){module.exports=simulate;return}
 const noExport=s=>{
   assert.equal(s.stock,0);
   assert.equal(s.reads,0);
@@ -450,3 +479,52 @@ for(const material of ['glass','blur']){
   s.buttons[2].tap();assert(!s.visible);noExport(s);
 }
 console.log('PASS 0.3.1: native glass/blur, explicit Photos writes, exact crop and clipboard identity, denied/unsupported/failed/pending saves, lock, cancel and duplicate taps');
+
+// The browser suite supplies real PNG pixels. Keep this suite dependency-free
+// by modeling NSData and the decoded layer with a dimensioned sentinel.
+const ink='iVBORw0KGgoA'+'a'.repeat(14000);
+function layer(encoded){
+  return encoded===ink?{width:318,height:133,ink:'layer'}:null;
+}
+const packet='both:31,75,318,133:'+ink;
+for(const renderer of ['ok','absent']){
+  const s=simulate({renderer,decodeInk:layer,classesAvailable:renderer==='ok'});
+  s.begin();noExport(s);
+  if(renderer==='ok'){
+    s.post('1:'+packet,{});noExport(s);
+    s.post('1:'+packet,undefined,{});noExport(s);
+    s.post('2:'+packet);s.post('2:'+packet);
+  }else{
+    assert(!s.handler);
+    const chunked=packet.replace('both','copy');
+    s.action('ink:2:0:'+chunked.length+':'+chunked.slice(0,12288));noExport(s);
+    assert.equal(s.returns.at(-1),'window.nextInk(2,12288)');
+    s.action('ink:2:12288:'+chunked.length+':'+chunked.slice(12288));
+    assert.deepEqual(s.inkMatrix,[1,0,0,1,31,2348]);
+  }
+  s.tick(500);
+  assert(!s.handler);assert.equal(s.photos.length,Number(renderer==='ok'));
+  assert.equal(s.writes.length,1);
+  if(renderer==='ok')assert.equal(s.photos[0],s.writes[0]);
+  assert.deepEqual(s.writes[0].data.first,[31,75]);assert.equal(s.writes[0].data.ink,'layer');
+  assert.equal(s.captures,1);
+}
+for(const body of ['1:'+packet.replace('318','319'),'2:both:31,75,318,133:garbage','3:'+packet.slice(0,-4)]){
+  const s=simulate({renderer:'ok',decodeInk:layer});
+  s.begin();s.post(body);s.tick(300);noExport(s);
+  assert(s.visible);assert.match(s.returns.at(-1),/resumeEditor/);
+}
+{
+  const s=simulate({renderer:'ok',decodeInk:layer,failOverlay:true});
+  s.begin();s.post('1:'+packet);s.tick(300);noExport(s);
+  assert.match(s.returns.at(-1),/無法合併標註/);
+  s.action('ink:5:12288:'+packet.length+':'+packet.slice(12288));
+  assert.match(s.returns.at(-1),/標註資料不完整/);noExport(s);
+}
+for(const lock of [true,false]){
+  const s=simulate({renderer:'ok',decodeInk:layer});
+  s.begin();s.post('1:'+packet);
+  if(lock)s.lockComplete();else s.title='Snip:5:cancel';
+  s.tick(500);noExport(s);assert(!s.visible);assert(!s.handler);
+}
+console.log('PASS 0.4.0: UIKit and Core Image compositing, chunk transfer, cancellation, malformed input and failed overlays never export a bare crop');
