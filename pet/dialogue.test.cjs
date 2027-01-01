@@ -244,12 +244,18 @@ const simulate=require('./test.cjs');
       assert.equal(await page.title(),'Pet:duo');
       const early=await page.evaluate(()=>{
         updateScene(100);
-        const offset=visitor.model.x-(options.space.fromLeft?0:innerWidth/2);
+        const offset=visitor.model.x-(options.space.fromLeft ? .19 : .81)*innerWidth/2;
         return {offset,opacity:visitor.fade.alpha,visible:visitor.model.visible};
       });
       assert(early.visible && early.opacity>0 && early.opacity<.5);
       assert(Math.abs(early.offset)<24 && (left?early.offset<0:early.offset>0));
       await page.evaluate(()=>updateScene(500));
+      const spacing=await page.evaluate(()=>({
+        gap:(homeActor.model.x-visitor.model.x)/scene.box.w,
+        center:(homeActor.model.x+visitor.model.x+scene.box.w)/2
+      }));
+      assert(Math.abs(spacing.gap-(left ? .62 : -.62))<.001);
+      assert(Math.abs(spacing.center-page.viewportSize().width/2)<.01);
       await tick(4500);
       const name=()=>page.locator('#speaker').textContent();
       const box=()=>page.locator('#bubble').boundingBox();

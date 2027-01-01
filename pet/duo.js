@@ -94,8 +94,11 @@ function layoutActors(){
   const w=Math.min(r.width,innerWidth/2);
   const h=innerHeight*w/r.width;
   const left=Math.max(0,Math.min(innerWidth-2*w,r.home-(r.fromLeft?w:0)));
-  const target=left+(r.fromLeft?w:0);
-  const end=left+(r.fromLeft?0:w);
+  // Both archives include transparent side margins. Bring the two slots
+  // inward symmetrically, without resizing the models or the WebGL stage.
+  const inset=w*.19;
+  const target=left+(r.fromLeft?w-inset:inset);
+  const end=left+(r.fromLeft?inset:w-inset);
   const travel=Math.min(28,w*.16)*(r.fromLeft?-1:1);
   const mainW=r.width+(w-r.width)*p;
   place(homeActor,r.home+(target-r.home)*p,mainW,innerHeight*mainW/r.width);

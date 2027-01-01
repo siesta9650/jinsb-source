@@ -6,7 +6,9 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.4.0 實驗版
+## Live2D 透明桌寵 · 0.4.1 實驗版
+
+0.4.1 將雙人對話的站位中心間距縮短 38%，姓名牌跟著人物向中央移動。單人位置、模型大小與共用對話框寬度維持原樣。
 
 0.4.0 在「雙人對話」新增官方與自訂劇本選單。常駐模式另提供手動選取本機 ZIP 的入口。
 
@@ -20,7 +22,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後關閉再開啟桌寵，確認 Log 出現 `Live2D Pet: 0.4.0 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+更新後關閉再開啟桌寵，確認 Log 出現 `Live2D Pet: 0.4.1 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
 
 ### jinsb 2.4.0 的兩種載入方式
 
