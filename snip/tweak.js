@@ -1,14 +1,13 @@
-// Snip edits a screenshot the user just took. All system actions pass through.
+// Intercept only the OS screenshot command. No capture until an explicit editor action.
 (() => {
   'use strict';
   const editor = __EDITOR__;
-  const pasteboard = () => cls('UIPasteboard').generalPasteboard();
   const screen = cls('UIScreen').mainScreen();
-  const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const clear = () => cls('UIColor').clearColor();
+  const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const now = () => Date.now();
-  let enabled = false, toggle, session = null, poll = null, request = null;
-
+  let enabled = false, toggle, session = null, poll = null, pending = null, replaying = false;
+  function active() { return enabled && !!(pref('native') ?? true); }
   function locked() {
     const manager = cls('SBLockScreenManager');
     if (!manager || !manager.respondsToSelector_('sharedInstance')) return true;
@@ -26,12 +25,11 @@
     if (s.web) s.web.stopLoading();
     s.win.setRootViewController_(null);
   }
-  function createWindow(frame, lifetime, preview) {
+  function createWindow(frame, lifetime) {
     close();
-    const app = cls('UIApplication').sharedApplication();
-    const scenes = app.connectedScenes().allObjects();
+    const scenes = cls('UIApplication').sharedApplication().connectedScenes().allObjects();
     const scene = scenes.find(s => s.respondsToSelector_('screen') &&
-      s.screen().isEqual_(screen) && Number(s.activationState()) === 0) || (preview && preview.windowScene());
+      s.screen().isEqual_(screen) && Number(s.activationState()) === 0);
     if (!scene) throw Error('沒有可用的螢幕視窗');
     const win = cls('UIWindow').alloc().initWithWindowScene_(scene);
     if (!win) throw Error('無法建立視窗');
@@ -40,8 +38,7 @@
     win.setHidden_(true);
     win.setOpaque_(false);
     win.setBackgroundColor_(clear());
-    const level = preview && !preview.isHidden() ? Number(preview.windowLevel()) : 0;
-    win.setWindowLevel_(Math.max(2001, level + 1));
+    win.setWindowLevel_(2001);
     root.view().setBackgroundColor_(clear());
     win.setRootViewController_(root);
     win.setFrame_(frame);
@@ -71,37 +68,33 @@
     try { if (enabled && !locked()) toast(message); } catch (_) { close(); }
   }
 
-  function edit(input, preview) {
+  // In live mode the WKWebView is transparent over the real screen. Only manual
+  // mode has a UIImage underneath. Neither mode needs CGImage to open the UI.
+  function edit(button, input) {
     close();
     if (!enabled || locked()) return;
-    if (!input) { fail('請先拷貝截圖'); return; }
-    const size = input.size(), scale = Number(input.scale());
-    if (!(size[0] > 0 && size[1] > 0 && scale > 0) || size[0]*size[1]*scale*scale > 16000000) {
+    if (!button && !input) { fail('請先拷貝截圖'); return; }
+    const frame = screen.bounds();
+    const scale = Number(input ? input.scale() : screen.scale());
+    const size = (input ? input.size() : frame.slice(2)).map(v => Math.round(v * scale));
+    if (!size.every(v => Number.isFinite(v) && v > 0) || size[0]*size[1] > 16000000) {
       fail('圖片尺寸過大或無效'); return;
     }
-    const ci = cls('CIImage'), wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
-    if (!ci || !cls('CIContext') || !wk || !config) { fail('無法啟動圖片編輯器'); return; }
-    const pixels = input.CGImage();
-    if (!pixels) { fail('請改用一般截圖'); return; }
-    let source = ci.imageWithCGImage_(pixels);
-    // Match UIImageView's display orientation before mapping touch coordinates.
-    const orientation = [1,3,8,6,2,4,5,7][Number(input.imageOrientation())];
-    if (orientation && orientation !== 1) source = source.imageByApplyingOrientation_(orientation);
-    const extent = source && source.extent();
-    if (!extent || !extent.every(Number.isFinite) || !(extent[2] > 0 && extent[3] > 0)) {
-      fail('無法讀取圖片尺寸'); return;
-    }
-    const frame = screen.bounds();
-    const s = createWindow(frame, 90000, preview);
+    const wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
+    if (!wk || !config) { fail('無法啟動框選介面'); return; }
+    const s = createWindow(frame, 90000);
     s.started = now();
-    s.source = source;
-    s.extent = extent;
+    s.button = button;
+    s.input = input;
+    s.size = size;
     const view = s.root.view();
-    view.setBackgroundColor_(black());
-    s.image = cls('UIImageView').alloc().initWithImage_(input);
-    s.image.setHidden_(true);
-    s.image.setUserInteractionEnabled_(false);
-    view.addSubview_(s.image);
+    if (input) {
+      view.setBackgroundColor_(black());
+      s.image = cls('UIImageView').alloc().initWithImage_(input);
+      s.image.setHidden_(true);
+      s.image.setUserInteractionEnabled_(false);
+      view.addSubview_(s.image);
+    }
     const cfg = config.alloc().init();
     const store = cls('WKWebsiteDataStore');
     if (store) cfg.setWebsiteDataStore_(store.nonPersistentDataStore());
@@ -116,39 +109,71 @@
     scroll.setScrollEnabled_(false);
     scroll.setBounces_(false);
     view.addSubview_(web);
-    const html = editor.replace('__SIZE__', JSON.stringify(extent.slice(2)));
-    web.loadHTMLString_baseURL_(html, null);
+    web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size)), null);
     s.win.setHidden_(false);
   }
-  function resume(s, message) {
-    s.web.evaluateJavaScript_completionHandler_('window.resumeEditor('+JSON.stringify(message)+')',null);
+
+  function validRect(rect, size) {
+    const [x,y,w,h] = rect;
+    return rect.length === 4 && rect.every(Number.isInteger) && x >= 0 && y >= 0 &&
+      w > 0 && h > 0 && x+w <= size[0] && y+h <= size[1];
   }
-  function exportCrop(s, action, rect) {
-    const [ox, oy, w, h] = s.extent;
-    const [x, y, width, height] = rect;
-    if (rect.length !== 4 || !rect.every(Number.isInteger) || x < 0 || y < 0 ||
-        width < 1 || height < 1 || x + width > w || y + height > h) {
-      resume(s, '請重新框選'); return;
+  function imageSource(input) {
+    // UIImage may be backed by CIImage, CGImage or decoded only for display.
+    const ci = cls('CIImage');
+    if (!ci || !input) return null;
+    let source = input.respondsToSelector_('CIImage') && input.CIImage();
+    if (!source) source = ci.alloc().initWithImage_(input);
+    if (!source && input.respondsToSelector_('CGImage')) {
+      const pixels = input.CGImage();
+      if (pixels) source = ci.imageWithCGImage_(pixels);
     }
-    // Core Image's origin is bottom left. Render only the chosen pixels, never the overlay.
-    let crop = s.source.imageByCroppingToRect_([ox+x, oy+h-y-height, width, height]);
-    if (crop && crop.respondsToSelector_('imageBySettingProperties:')) crop = crop.imageBySettingProperties_({});
-    const space = s.source.colorSpace();
-    if (!crop || !space) { resume(s, '無法轉換色彩空間'); return; }
+    if (!source && input.respondsToSelector_('imageByPreparingForDisplay')) {
+      const decoded = input.imageByPreparingForDisplay();
+      if (decoded) {
+        source = ci.alloc().initWithImage_(decoded);
+        input = decoded;
+      }
+    }
+    if (!source) return null;
+    const orientation = [1,3,8,6,2,4,5,7][Number(input.imageOrientation())];
+    return orientation && orientation !== 1 ? source.imageByApplyingOrientation_(orientation) : source;
+  }
+  function render(input, job) {
+    const source = imageSource(input);
+    if (!source) throw Error('無法解碼截圖');
+    const [ox,oy,w,h] = source.extent(), [sw,sh] = job.size;
+    if (![ox,oy,w,h].every(Number.isFinite) || w <= 0 || h <= 0 ||
+        Math.abs(w*sh - h*sw) > Math.max(w,h,sw,sh)) throw Error('截圖方向或比例已變更');
+    // Map both edges, not just the width, so display zoom and rounding stay aligned.
+    const [x,y,rw,rh] = job.rect;
+    const left = Math.round(x*w/sw), top = Math.round(y*h/sh);
+    const right = Math.round((x+rw)*w/sw), bottom = Math.round((y+rh)*h/sh);
+    if (left >= right || top >= bottom) throw Error('選取範圍太小');
+    let crop = source.imageByCroppingToRect_([ox+left,oy+h-bottom,right-left,bottom-top]);
+    if (!crop) throw Error('無法裁切影像');
+    if (crop.respondsToSelector_('imageBySettingProperties:')) crop = crop.imageBySettingProperties_({});
+    let space = source.colorSpace();
+    if (!space) space = cls('CIColor').colorWithRed_green_blue_alpha_(0,0,0,1).colorSpace();
+    if (!space) throw Error('無法轉換色彩空間');
     const context = cls('CIContext').contextWithOptions_(null);
     const rgba8 = 24; // kCIFormatRGBA8
     const png = context.PNGRepresentationOfImage_format_colorSpace_options_(crop, rgba8, space, {});
-    if (!png || !png.length()) { resume(s, '無法輸出 PNG，請縮小範圍再試'); return; }
-    if (locked()) { close(); return; }
-    if (action === 'copy') {
-      pasteboard().setData_forPasteboardType_(png, 'public.png');
+    if (!png || !png.length()) throw Error('無法輸出 PNG');
+    const image = cls('UIImage').imageWithData_scale_(png, Number(input.scale()) || 1);
+    if (!image) throw Error('無法建立選區影像');
+    return {png, image};
+  }
+  function finish(job, result) {
+    if (!enabled || locked()) return;
+    if (job.action === 'copy') {
+      cls('UIPasteboard').generalPasteboard().setData_forPasteboardType_(result.png, 'public.png');
       toast('已複製選取範圍');
       return;
     }
-    const image = cls('UIImage').imageWithData_(png);
-    if (!image) { resume(s, '無法建立分享影像'); return; }
     const sheet = cls('UIActivityViewController').alloc()
-      .initWithActivityItems_applicationActivities_([image], null);
+      .initWithActivityItems_applicationActivities_([result.image], null);
+    const s = createWindow(screen.bounds(), 90000);
     const pop = sheet.popoverPresentationController();
     if (pop) {
       pop.setSourceView_(s.root.view());
@@ -156,24 +181,63 @@
     }
     s.share = sheet;
     s.presentedAt = now();
+    s.win.setHidden_(false);
     s.root.presentViewController_animated_completion_(sheet, true, null);
+  }
+
+  function sameScreen(frame) {
+    return screen.bounds().slice(2).join() === frame.slice(2).join();
+  }
+  function commit(s, action, rect) {
+    if (!validRect(rect, s.size)) {
+      s.web.evaluateJavaScript_completionHandler_('window.resumeEditor("請重新框選")', null);
+      return;
+    }
+    const job = {action, rect, size:s.size, frame:s.frame, phase:'hide'};
+    close();
+    if (s.input) {
+      finish(job, render(s.input, job));
+      return;
+    }
+    const button = s.button;
+    pending = job;
+    // Wait for the overlay removal to reach the display. Never keep orig() past
+    // its callback, or retry a screenshot if the system does not return an image.
+    after(0.10, () => {
+      if (pending !== job) return;
+      if (!active() || locked() || !sameScreen(job.frame)) { pending = null; return; }
+      job.phase = 'capture';
+      job.deadline = now() + 1800;
+      after(1.9, () => {
+        if (pending !== job || job.phase !== 'capture') return;
+        pending = null;
+        fail('未收到截圖，請檢查系統預覽');
+      });
+      try {
+        replaying = true;
+        button.performTakeScreenshotAction();
+      } catch (_) {
+        pending = null;
+        fail('無法執行系統截圖');
+      } finally { replaying = false; }
+    });
   }
   function checkUI() {
     try {
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
-      if (!s.web) return;
-      if (screen.bounds().slice(2).join() !== s.frame.slice(2).join()) { close(); return; }
       if (s.share) {
         if (s.root.presentedViewController()) s.didPresent = true;
-        else if (s.didPresent || now() - s.presentedAt > 1200) {
+        else if (s.didPresent || now() - s.presentedAt > 1500) {
           s.share = null;
           if (s.didPresent) close();
-          else resume(s, '無法開啟分享選單，請改用複製');
+          else fail('分享選單無法開啟');
         }
         return;
       }
+      if (!s.web) return;
+      if (!sameScreen(s.frame)) { close(); return; }
       if (!s.ready && now() - s.started > 5000) { fail('框選介面載入逾時'); return; }
       const title = s.web.title();
       if (!title || title === s.last) return;
@@ -185,48 +249,51 @@
       const rect = (match[2] || '').split(',').map(Number);
       if (action === 'layout') {
         if (rect.length !== 4 || !rect.every(Number.isFinite) || rect[2] <= 0 || rect[3] <= 0) return;
-        s.image.setFrame_(rect);
-        s.image.setHidden_(false);
+        if (s.image) {
+          s.image.setFrame_(rect);
+          s.image.setHidden_(false);
+        }
+        if (!s.ready) log('Snip · ' + (s.button ? '即時框選' : '手動框選') + '已就緒');
         s.ready = true;
-      } else if (s.ready) exportCrop(s, action, rect);
-    } catch (_) { fail('框選失敗，請重新截圖'); }
+      } else if (s.ready) commit(s, action, rect);
+    } catch (_) { fail('框選失敗，請重試'); }
   }
 
-  // Listen only during the short interval after the native screenshot command.
-  // Do not change button handling, the OS preview, saving or protected-content rules.
-  // No recording, file access, automatic pasteboard reads or network requests.
-  function active() { return enabled && !!(pref('native') ?? true); }
-  function start(sender) {
-    if (!active() || locked()) return;
-    if (session && !session.web) close();
-    if (session) return;
-    if (request) {
-      if (sender.respondsToSelector_('screenshotsWindow')) request.sender = sender;
-      return;
-    }
-    const token = request = {sender, until: now() + 1800, queued: false};
-    after(1.9, () => {
-      if (request !== token || token.queued) return;
-      request = null;
-      log('Snip · 系統截圖未提供可編輯的影像，請使用手動模式');
+  function pressed(button, orig) {
+    if (replaying || !active() || locked() || (session && session.share)) return orig();
+    if (pending || (session && session.web)) return;
+    const opening = pending = {phase:'opening'};
+    after(0.01, () => {
+      if (pending !== opening) return;
+      pending = null;
+      if (!active() || locked()) return;
+      try { edit(button, null); } catch (_) { fail('無法開啟即時框選'); }
     });
   }
-  function receive(image) {
-    const token = request;
-    if (!token || token.queued || now() > token.until || !image || !active()) return;
-    if (!image.respondsToSelector_('CGImage') || !image.respondsToSelector_('imageOrientation')) return;
-    token.queued = true;
-    // Leave the native callback before presenting any UI.
+  function captured(self, orig, image) {
+    const job = pending;
+    if (!job || job.phase !== 'capture' || !active() || now() > job.deadline ||
+        !image || locked() || !sameScreen(job.frame)) return orig();
+    job.phase = 'output';
+    let result;
+    try { result = render(image, job); }
+    catch (e) {
+      pending = null;
+      log('Snip · 轉換失敗 ' + String(e.message || '').slice(0,60));
+      after(0.2, () => { if (enabled && !session && !pending) fail('無法裁切，請檢查系統預覽'); });
+      return orig();
+    }
+    // Supply the selection to the OS preview. iOS may save its own full-sized
+    // original independently of that preview. Never delete anything in Photos.
+    const value = orig(result.image);
     after(0.18, () => {
-      if (request !== token) return;
-      request = null;
-      if (!active() || session || locked() || now() > token.until + 300) return;
-      try {
-        const preview = token.sender.respondsToSelector_('screenshotsWindow') ?
-          token.sender.screenshotsWindow() : null;
-        edit(image, preview);
-      } catch (_) { fail('原生框選無法開啟'); }
+      if (pending !== job) return;
+      pending = null;
+      if (!active() || locked()) return;
+      try { finish(job,result); }
+      catch (_) { fail('無法輸出選區'); }
     });
+    return value;
   }
   function listen(name, selector, callback) {
     try {
@@ -235,51 +302,29 @@
         typeof hook === 'function' && hook(name, selector, callback) !== false);
     } catch (_) { return false; }
   }
-  function install() {
-    const capturer = 'SSScreenCapturer';
-    const commands = [
-      ['SpringBoard', 'takeScreenshot'],
-      ['SBScreenshotManager', 'takeScreenshot'],
-      [capturer, 'takeScreenshot'],
-      [capturer, 'takeScreenshotWithPresentationOptions:'],
-      [capturer, 'takeScreenshotWithOptionsCollection:presentationOptions:']
-    ];
-    const events = commands.map(([name,selector]) => listen(name, selector, (self, orig) => {
-      try { start(self); } catch (_) { request = null; }
-      return orig();
-    }));
-    const prepare = listen(capturer, '_environmentDescriptionFromImage:', (self, orig, image) => {
-      const result = orig();
-      try { receive(image); } catch (_) {}
-      return result;
-    });
-    const result = listen('_SSScreenCaptureResults','image', (self, orig) => {
-      const image = orig();
-      try { receive(image); } catch (_) {}
-      return image;
-    });
-    const ok = events.some(Boolean) && (prepare || result);
-    log('Snip · 原生截圖介面 ' + events.map(Number).join('') + '/' +
-      Number(prepare) + Number(result) + (ok ? '（待實機驗證）' : '，僅可手動框選'));
-  }
+  // Keep stock behavior when either endpoint isn't available. No raw volume,
+  // lock, SOS or unrelated input handlers are changed.
+  const output = listen('SSScreenCapturer', '_environmentDescriptionFromImage:', captured);
+  const ready = output && cls('CIImage') && cls('CIContext') && cls('WKWebView') &&
+    listen('SBCombinationHardwareButtonActions', 'performTakeScreenshotAction', pressed);
+  log('Snip · 0.2.0 截圖鍵 ' + Number(!!ready) + ' 影像 ' + Number(output));
   onPrefs(() => {
-    if (!active()) { request = null; close(); }
+    if (!active()) { pending = null; close(); }
     const flag = !!pref('open');
     if (!enabled || flag === toggle) return;
     toggle = flag;
-    request = null;
+    pending = null;
     if (locked()) return;
     try {
-      const board = pasteboard();
-      edit(board.hasImages() ? board.image() : null, null);
+      const board = cls('UIPasteboard').generalPasteboard();
+      edit(null, board.hasImages() ? board.image() : null);
     } catch (_) { fail('無法開啟目前圖片'); }
   });
   function enable(on) {
     enabled = !!on;
     toggle = !!pref('open');
-    if (!enabled) { request = null; close(); }
+    if (!enabled) { pending = null; close(); }
   }
   onSwitch(enable);
-  install();
   enable(true);
 })();

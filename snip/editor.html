@@ -26,6 +26,7 @@ nav{padding:4px;border-radius:16px;display:flex;align-items:center;gap:3px}
 button{width:46px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:inherit;border-radius:11px;padding:0}
 button:active{background:#ffffff33}button:disabled{opacity:.4}
 svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;width:23px;height:23px}
+#copy,#share{width:78px;gap:5px;font-weight:600}
 #copy{color:#06243b;background:var(--blue)}
 #guide{display:flex;align-items:center;gap:9px;padding-left:12px;font-weight:500}
 #guide svg{color:var(--blue)}#guide span{padding-right:12px}
@@ -41,10 +42,10 @@ svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-
 <div id="safe"></div>
 <output aria-live="polite" hidden></output>
 <nav aria-label="截圖工具">
-<div id="guide"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 12h8m-4-4v8"/></svg><span>拖曳框選截圖</span></div>
+<div id="guide"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 12h8m-4-4v8"/></svg><span>拖曳框選範圍</span></div>
 <button hidden id="reset" title="重選" aria-label="重選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
-<button hidden id="share" title="儲存影像或分享" aria-label="儲存影像或分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg></button>
-<button hidden id="copy" title="複製" aria-label="複製"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg></button>
+<button hidden id="share" title="儲存影像或分享" aria-label="儲存影像或分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>儲存</button>
+<button hidden id="copy" title="複製" aria-label="複製"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
 <button id="cancel" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
 </nav>
 <script>
