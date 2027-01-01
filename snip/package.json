@@ -1,16 +1,20 @@
 {
   "id": "com.ting.snip",
   "name": "框選截圖 · Snip",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "author": "ting",
   "section": "Utilities",
-  "description": "定格畫面，框選或全螢幕截圖。可用筆畫、形狀、文字和馬賽克標註，再儲存、複製、分享或辨識文字。",
+  "description": "按截圖鍵或連按三下側邊鍵定格畫面。可框選、標註、加馬賽克，再儲存、複製、分享或辨識文字。",
   "prefs": [
-    { "kind": "switch", "key": "native", "title": "按截圖鍵定格畫面", "default": true },
-    { "kind": "note", "key": "how", "title": "短按側邊鍵＋音量加，拖曳框選或點「全螢幕」。點 × 或鎖屏取消。關閉上方開關可恢復原生截圖。" },
-    { "kind": "note", "key": "markup", "title": "選好範圍後點標註工具。文字可點選編輯或拖曳移動，馬賽克請拖曳框選。點「完成」後再選擇輸出方式。" },
-    { "kind": "note", "key": "save", "title": "「儲存」會將選區加入照片。「儲存並複製」也會複製同一張圖片。若需透過系統選單，請點「儲存影像」。分享、OCR 和複製不會自動存圖。" },
-    { "kind": "switch", "key": "open", "title": "手動框選已拷貝的圖片（切換一次）", "default": false },
-    { "kind": "note", "key": "manual", "title": "手動模式只讀取你已拷貝的圖片，不會拍攝新截圖。" }
+    {
+      "kind": "choice",
+      "key": "trigger",
+      "title": "觸發方式",
+      "default": "取代原生截圖",
+      "options": ["取代原生截圖", "連按三下側邊鍵"]
+    },
+    { "kind": "note", "key": "how", "title": "三按模式保留原生截圖。解鎖後，Snip 會接手側邊鍵三按，取代輔助使用快速鍵或啟動引導使用模式的動作。若已在引導使用模式中，仍可三按退出。" },
+    { "kind": "note", "key": "markup", "title": "拖曳框選或點「全螢幕」後可標註，點「完成」再選輸出方式。點 × 或鎖屏取消。" },
+    { "kind": "note", "key": "save", "title": "只有「儲存」和「儲存並複製」會加入照片。分享、OCR 和複製不會自動存圖。" }
   ]
 }

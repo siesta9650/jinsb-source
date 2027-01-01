@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "框選截圖 · Snip",
-   "version": "0.4.1",
+   "version": "0.4.2",
    "author": "ting",
    "section": "Utilities",
-   "description": "定格畫面，框選或全螢幕截圖。可用筆畫、形狀、文字和馬賽克標註，再儲存、複製、分享或辨識文字。",
-   "file": "packages/com.ting.snip-0.4.1.json",
-   "sha256": "4195165c16d628be7c1597114d64352603300fca129bcf45c16e685a291f6b8d",
+   "description": "按截圖鍵或連按三下側邊鍵定格畫面。可框選、標註、加馬賽克，再儲存、複製、分享或辨識文字。",
+   "file": "packages/com.ting.snip-0.4.2.json",
+   "sha256": "cfe4e75aa4a00f8ed44af2cfd2e9ff7b8e3bb6f2be3ea40487879783abf5a36e",
    "icon": "icons/com.ting.snip.png"
   }
  ]

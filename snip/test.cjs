@@ -8,13 +8,13 @@ const pkg=require('../'+entry.file);
 assert.deepEqual(pkg,build());
 assert(!/shortcuts:|fetch\(|XMLHttpRequest|https?:\/\//i.test(pkg.script));
 const noop=()=>{};
-function simulate({native=true,available=true,backing='ci',missingSpace=false,ratio=1,
+function simulate({trigger,three='action',guided=false,available=true,backing='ci',missingSpace=false,ratio=1,
                    ignoreCrop=false,snapshotKind='wrapper',rotate=false,renderer='absent',
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false}={}){
-  const s={native,open:false,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
+  const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
     ocr:[],strings:[],lines,keys:[],displayed:null,orientation:0,attempts:[],draws:[],blocks:0};
@@ -105,11 +105,16 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   });
   const alloc=methods=>({alloc:()=>methods});
   const view=objc({setBackgroundColor_:noop,addSubview_:item=>{if(item===s.field)item.mounted=true},
-    keyboardLayoutGuide:()=>objc({layoutFrame:()=>[0,527,393,s.field?.focused?325:0]})});
+    safeAreaInsets:()=>[59,0,34,0],
+    keyboardLayoutGuide:()=>objc({layoutFrame:()=>[0,527,393,s.field?.focused&&textInput!=='hidden'&&
+      (textInput!=='retry'||s.focusAttempts>1)?325:34]})});
   const root=objc({view:()=>view,isEqual_:v=>v===root,
     snipImage_didFinishSavingWithError_contextInfo_:noop,presentedViewController:()=>s.presented,
     dismissViewControllerAnimated_completion_:()=>{s.presented=null},
-    presentViewController_animated_completion_:sheet=>{s.presented=sheet;s.shares.push(sheet.image)}});
+    presentViewController_animated_completion_:sheet=>{
+      if(sheet.modal)s.modal=sheet;
+      else{s.presented=sheet;s.shares.push(sheet.image)}
+    }});
   const web={setFrame_:rect=>s.webFrame=rect,setOpaque_:noop,setBackgroundColor_:noop,respondsToSelector_:()=>false,
     scrollView:()=>({setBackgroundColor_:noop,setContentInsetAdjustmentBehavior_:noop,setBounces_:noop,setScrollEnabled_:noop}),
     stopLoading:noop,evaluateJavaScript_completionHandler_:code=>s.returns.push(code),
@@ -138,6 +143,9 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     results:()=>s.lines.map(line=>({topCandidates_:n=>n===1?[{string:()=>line}]:[]}))});
   const classes={
     SBCombinationHardwareButtonActions:{instancesRespondToSelector_:key=>key==='performTakeScreenshotAction'},
+    SBLockHardwareButtonActions:{instancesRespondToSelector_:key=>three==='action'&&key==='performTriplePressActions'},
+    SBLockHardwareButton:{instancesRespondToSelector_:key=>three==='gesture'&&key==='triplePress:'},
+    AXBackBoardServer:objc({server:()=>objc({isGuidedAccessActive:()=>s.guided})}),
     SSScreenCaptureAbilityCheck:objc({abilityCheck:()=>objc({isAbleToTakeScreenshots:()=>allowed})}),
     MCProfileConnection:objc({sharedConnection:()=>objc({isScreenShotAllowed:()=>profileAllowed})}),
     SSScreenSnapshotter:snapshotKind!=='options'&&available?objc({snapshotterForScreen_:arg=>{
@@ -194,7 +202,8 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     SBLockScreenManager:{respondsToSelector_:()=>true,
       sharedInstance:()=>({respondsToSelector_:()=>true,isUILocked:()=>s.locked})},
     UIColor:{clearColor:color,whiteColor:color,colorWithRed_green_blue_alpha_:color},
-    UIWindow:alloc({initWithWindowScene_:()=>objc({isHidden:()=>!s.visible,isKeyWindow:()=>true,makeKeyWindow:()=>s.keys.push('editor'),setWindowLevel_:noop,setUserInteractionEnabled_:noop,
+    UIWindow:alloc({initWithWindowScene_:()=>objc({isHidden:()=>!s.visible,isKeyWindow:()=>true,makeKeyWindow:()=>s.keys.push('editor'),
+      makeKeyAndVisible:()=>{s.visible=true},windowLevel:()=>s.windowLevel,setWindowLevel_:n=>s.windowLevel=n,setUserInteractionEnabled_:noop,
       setHidden_:v=>{s.visible=!v},setFrame_:noop,setRootViewController_:noop,setOpaque_:noop,setBackgroundColor_:noop})}),
     UILabel:alloc({initWithFrame_:()=>({setText_:v=>s.toast=v,setAdjustsFontSizeToFitWidth_:noop,setMinimumScaleFactor_:noop,
       setFrame_:noop,setUserInteractionEnabled_:noop,setTextColor_:noop,setBackgroundColor_:noop,
@@ -211,10 +220,11 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
   if(textInput){
-    s.pasteReads=0;s.focusAttempts=0;
-    const board=classes.UIPasteboard.generalPasteboard();
-    board.string=()=>{s.pasteReads++;return s.clipText};
-    classes.UIPasteboard.generalPasteboard=()=>board;
+    s.focusAttempts=0;s.reloads=0;
+    if(classesAvailable)classes.UIViewController=alloc({init:()=>objc({
+      modal:true,view:()=>view,setModalPresentationStyle_:style=>assert.equal(style,5),
+      presentingViewController:()=>s.modal&&root,dismissViewControllerAnimated_completion_:()=>s.modal=null
+    })});
     classes.UIFont.systemFontOfSize_=n=>n;
     classes.UITextView=alloc({initWithFrame_textContainer_:(frame,container)=>{
       assert.equal(container,null);
@@ -224,9 +234,10 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
         setText_:v=>f.value=v,text:()=>f.value,setSelectedRange_:v=>f.range=Array.from(v),
         unmarkText:()=>{if(f.composition)f.value+=f.composition;f.composition=''},
         becomeFirstResponder:()=>{
-          assert(f.mounted&&s.visible);s.focusAttempts++;
+          assert(f.mounted&&s.visible&&s.windowLevel===0);s.focusAttempts++;
           return f.focused=textInput!=='denied'&&(textInput!=='late'||s.focusAttempts>1);
         },
+        reloadInputViews:()=>s.reloads++,markedTextRange:()=>f.composition||null,
         isFirstResponder:()=>f.focused,resignFirstResponder:()=>{f.focused=false;f.resigned=true},
         removeFromSuperview:()=>{assert(f.resigned);f.mounted=false}
       });
@@ -249,6 +260,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     const item=objc({layer:()=>layer,setFrame_:v=>item.frame=Array.from(v),setHidden_:v=>item.hidden=v,
       setUserInteractionEnabled_:v=>item.active=v,addSubview_:noop,removeFromSuperview:noop,
       setBackgroundColor_:noop,setAccessibilityLabel_:v=>item.label=v,setIsAccessibilityElement_:noop,
+      setTitle_forState_:name=>item.title=name,setTitleColor_forState_:noop,isEqual_:obj=>item===obj,
       setTag_:tag=>item.id=tag,tag:()=>item.id,setClipsToBounds_:noop,setOverrideUserInterfaceStyle_:noop,
       addTarget_action_forControlEvents_:(owner,sel,event)=>{
         assert.equal(event,64);item.tap=()=>s.methods[sel][1](owner,noop,item);
@@ -273,7 +285,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   });
   vm.runInNewContext(pkg.script,{cls:key=>classes[key]||null,hook:(c,k,cb)=>{s.hook[k]=cb;return true},
     callback:renderer==='absent'?undefined:fn=>{s.blocks++;return ()=>{try{fn()}catch(e){s.callbackError=e}}},
-    newClass:classesAvailable?(name,base,methods)=>{s.methods=methods;return classes.UIViewController}:undefined,
+    newClass:classesAvailable?(name,base,methods)=>{s.methods=methods;return alloc({init:()=>root})}:undefined,
     onPost:(name,fn)=>s.lockComplete=fn,
     onPrefs:cb=>s.change=cb,pref:key=>s[key],onSwitch:cb=>s.enable=cb,
     after:(sec,cb)=>timer(sec,cb),every:(sec,cb)=>timer(sec,cb,true),whenGone:noop,
@@ -282,6 +294,13 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   s.press=()=>{
     const orig=()=>{s.stock++;return 57};
     return s.hook.performTakeScreenshotAction?s.hook.performTakeScreenshotAction(button,orig):orig();
+  };
+  s.triple=(state=3)=>{
+    const orig=()=>{s.systemTriples++;return 43};
+    const actions=objc({_isSOSActive:()=>!!s.sos});
+    if(s.hook.performTriplePressActions)return s.hook.performTriplePressActions(actions,orig);
+    if(s.hook['triplePress:'])return s.hook['triplePress:'](objc({buttonActions:()=>actions}),orig,objc({state:()=>state}));
+    return orig();
   };
   s.gesture=(name,edge=0,main=true)=>{
     const host=objc({screen:()=>main?screen:{}});
@@ -398,13 +417,34 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
   s.action('copy:21,30,80,75');assert.equal(s.writes.length,1);assert.equal(s.captures,1);
 }
 {
-  const off=simulate({native:false});assert.equal(off.press(),57);assert.equal(off.captures,0);
+  const off=simulate();off.enable(false);assert.equal(off.press(),57);assert.equal(off.captures,0);
   const locked=simulate();locked.locked=true;assert.equal(locked.press(),57);assert.equal(locked.captures,0);
-  const manual=simulate({available:false});manual.tick(3000);assert.equal(manual.reads,0);
-  manual.open=true;manual.change();manual.tick(300);assert.equal(manual.reads,1);assert(manual.visible);
-  manual.action('ocr:100,100,10,10');assert.equal(manual.captures,0);assert.equal(manual.stock,0);
-  assert.equal(manual.strings.length,1);assert.equal(manual.writes.length,0);
+  const old=simulate();old.open=true;old.native=false;old.change();old.tick(300);
+  assert.equal(old.reads,0);assert(!old.visible);assert.equal(old.triple(),43);
+  assert.equal(old.captures,0);old.begin();assert.equal(old.captures,1);
 }
+const trigger='連按三下側邊鍵';
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note'),[{kind:'choice',key:'trigger',title:'觸發方式',default:'取代原生截圖',options:['取代原生截圖',trigger]}]);
+for(const three of ['action','gesture']){
+  const s=simulate({trigger,three});
+  assert.equal(s.press(),57);assert.equal(s.captures,0);
+  if(three==='gesture'){assert.equal(s.triple(1),43);assert.equal(s.captures,0)}
+  const count=s.systemTriples;
+  s.triple();s.tick(400);assert.equal(s.captures,1);assert(s.visible);
+  s.triple();assert.equal(s.systemTriples,count);assert.equal(s.captures,1);
+  s.action('copy:13,17,345,126');assert.equal(s.writes.length,1);assert.equal(s.reads,0);
+  s.trigger='取代原生截圖';s.change();assert.equal(s.triple(),43);
+  s.begin();assert.equal(s.stock,1);assert.equal(s.captures,2);
+}
+for(const key of ['guided','locked','sos','disabled','unknown','missing','failure']){
+  const s=simulate({trigger,three:key==='missing'?'missing':'action',available:key!=='failure'});
+  if(key==='disabled')s.enable(false);
+  else if(key==='unknown')s.guided=null;
+  else s[key]=true;
+  assert.equal(s.triple(),43,key);assert.equal(s.systemTriples,1);
+  assert.equal(s.captures,0);noExport(s);
+}
+console.log('PASS 0.4.2: exclusive side triple or screenshot, stock screenshot preserved, guided access, locked, disabled, SOS and unavailable actions pass through');
 for(const renderer of ['absent','nil','silent','throw'])for(const png of ['nil','empty','throw']){
   for(const tiff of [true,false]){
     const s=simulate({renderer,png,tiff,jpeg:true,backing:'ss'});
@@ -427,7 +467,7 @@ for(const action of ['copy','share','ocr','save','both']){
   assert.deepEqual(s.writes[0].data.first,[20,40]);assert.deepEqual(s.writes[0].data.last,[219,139]);
 }
 assert(!/performTakeScreenshotAction\(|_sendEnvironmentDescription|_saveImageToPhotoLibrary|PHAsset\.fetch|requestImageDataForAsset/.test(pkg.script));
-console.log('PASS frozen frame, region/full exports, copy & share crop identity, text-only Vision, no implicit Photos writes, policy/lock/cancel/gesture gates, rotation, manual import and fallback images');
+console.log('PASS frozen frame, region/full exports, copy & share crop identity, text-only Vision, no implicit Photos writes, policy/lock/cancel/gesture gates, rotation and fallback images');
 for(const action of ['save','both'])for(const full of [false,true]){
   const s=simulate({renderer:'ok',backing:'ss',photoStatus:full?4:3});
   s.begin();const frozen=s.displayed;

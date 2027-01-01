@@ -7,8 +7,8 @@
   const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const now = () => Date.now();
   let reducedMotion = false;
-  let enabled = false, toggle, session = null, poll = null, opening = false;
-  function active() { return enabled && !!(pref('native') ?? true); }
+  let enabled = false, session = null, poll = null, opening = false;
+  const tripleMode = () => pref('trigger') === '連按三下側邊鍵';
   function locked() {
     const manager = cls('SBLockScreenManager');
     if (!manager || !manager.respondsToSelector_('sharedInstance')) return true;
@@ -28,6 +28,7 @@ __TEXT_INPUT__
         'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
         'snipTool:':['v24@0:8@16',toolPressed],
+        'snipFinishText:':['v24@0:8@16',finishNativeText],
         'userContentController:didReceiveScriptMessage:':['v32@0:8@16@24',receiveInk],
         'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
@@ -54,8 +55,10 @@ __TEXT_INPUT__
   function createWindow(frame, lifetime, role = 'toast') {
     close();
     const scenes = cls('UIApplication').sharedApplication().connectedScenes().allObjects();
-    const scene = scenes.find(s => s.respondsToSelector_('screen') &&
+    const activeScenes = scenes.filter(s => s.respondsToSelector_('screen') &&
       s.screen().isEqual_(screen) && Number(s.activationState()) === 0);
+    const scene = activeScenes.find(item=>optional(optional(item,'keyWindow'),'isKeyWindow')) ||
+      activeScenes.find(item=>optional(item,'keyWindow')) || activeScenes[0];
     if (!scene) throw Error('沒有可用的螢幕視窗');
     const win = cls('UIWindow').alloc().initWithWindowScene_(scene);
     if (!win) throw Error('無法建立視窗');
@@ -108,10 +111,10 @@ __TEXT_INPUT__
     const k = Math.min(w/iw, h/ih);
     s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
   }
-  function edit(input, captured) {
+  function edit(input) {
     close();
     if (!enabled || locked()) return;
-    if (!input) { fail('請先拷貝截圖'); return; }
+    if (!input) { fail('無法取得畫面'); return; }
     const frame = screen.bounds();
     const scale = Number(input.scale());
     const size = input.size().map(v => Math.round(v * scale));
@@ -122,7 +125,6 @@ __TEXT_INPUT__
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
     const s = createWindow(frame, Infinity, 'editor');
     s.started = now();
-    s.captured = captured;
     s.input = input;
     s.size = size;
     const view = s.root.view();
@@ -401,15 +403,15 @@ __TEXT_INPUT__
     if (!validRect(rect, s.size)) { resume(s,'請重新框選'); return; }
     s.busy = true;
     const full = rect[2] === s.size[0] && rect[3] === s.size[1];
-    const job = {action,rect,size:s.size,live:s.captured,full,overlay};
+    const job = {action,rect,size:s.size,live:true,full,overlay};
     // Give WebKit a frame for the progress label. Keep native calls on the
     // host thread and re-check cancel/lock before touching the pasteboard.
     after(0.03, () => {
       if (!stillEditing(s)) return;
       let result;
       try {
-        result = full && s.captured && !overlay ? {image:s.input} : render(s.input,job);
-        if (full && s.captured) log('Snip · 全螢幕 ' + action + ' ' + s.size.join('×'));
+        result = full && !overlay ? {image:s.input} : render(s.input,job);
+        if (full) log('Snip · 全螢幕 ' + action + ' ' + s.size.join('×'));
       } catch (_) {
         log('Snip · 選區繪製失敗');
         resume(s,overlay?'無法合併標註，請重試':'無法裁切，請重新框選');
@@ -460,6 +462,7 @@ __TEXT_INPUT__
         return;
       }
       if (!s.web || s.leaving) return;
+      if (s.text) checkTextRecovery(s);
       if (s.saving && now()>=s.saving.deadline) { checkSaveDeadline(s); return; }
       const frame = screen.bounds();
       if (frame[2]>0 && frame[3]>0 && frame.join() !== s.frame.join()) {
@@ -489,7 +492,7 @@ __TEXT_INPUT__
         s.image.setFrame_(rect.slice(0,4));
         updateBars(s,rect);
         reducedMotion = !!s.reduced;
-        if (!s.ready) log('Snip · ' + (s.captured ? '定格' : '手動') + '框選已就緒 · ' +
+        if (!s.ready) log('Snip · 定格框選已就緒 · ' +
           (s.bars ? '原生工具列' : '網頁工具列'));
         s.ready = true;
         if (action === 'mosaic' && !s.busy) mosaicPreview(s);
@@ -538,19 +541,47 @@ __TEXT_INPUT__
     // Later edits and full-screen actions reuse only this frozen bitmap.
     return render(image,{live:true,action:'freeze'}).image;
   }
-  function pressed(button, orig) {
-    if (!active() || locked()) return orig();
-    if (opening || (session && (session.web || session.share))) return;
+  function openEditor() {
+    if (!enabled || locked()) return false;
+    if (opening || (session && (session.web || session.share))) return true;
     opening = true;
     try {
       close();
-      if (!captureAllowed()) { fail('系統不允許截圖'); return; }
+      if (!captureAllowed()) { fail('系統不允許截圖'); return false; }
       const frozen = snapshot();
-      if (active() && !locked()) edit(frozen,true);
+      if (enabled && !locked()) edit(frozen);
+      return !!(session && session.web);
     } catch (e) {
       log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));
       fail('無法取得畫面，未儲存截圖');
+      return false;
     } finally { opening = false; }
+  }
+  function pressed(button, orig) {
+    if (!enabled || tripleMode() || locked()) return orig();
+    openEditor();
+  }
+  // Only handle a completed side-button triple press. Never change iOS's
+  // press counts, the physical buttons, SOS gestures or accessibility prefs.
+  function guidedAccessActive() {
+    for (const name of ['AXBackBoardServer','AXSpringBoardServer']) {
+      const value=optional(optional(cls(name),'server'),'isGuidedAccessActive');
+      if (value!=null) return !!value;
+    }
+    return null;
+  }
+  function triplePressed(button, orig, recognizer) {
+    if (!enabled || !tripleMode() || locked()) return orig();
+    if (recognizer && Number(optional(recognizer,'state'))!==3) return orig();
+    const actions=optional(button,'buttonActions') || button;
+    if (optional(actions,'_isSOSActive')) return orig();
+    const guided=guidedAccessActive();
+    if (guided!==false) {
+      log('Snip · 三按交回系統 · '+(guided?'引導使用中':'無法確認引導使用狀態'));
+      return orig();
+    }
+    if (!openEditor()) return orig();
+    log('Snip · 已接手側邊鍵三按');
   }
 
   // Only match navigation gestures on the main display's system gesture
@@ -584,32 +615,38 @@ __TEXT_INPUT__
         typeof hook === 'function' && hook(name, selector, callback) !== false);
     } catch (_) { return false; }
   }
-  const ready = !!cls('CIImage') && !!cls('CIContext') && !!cls('WKWebView') &&
-    listen('SBCombinationHardwareButtonActions','performTakeScreenshotAction',pressed);
+  const available = !!cls('CIImage') && !!cls('CIContext') && !!cls('WKWebView');
+  const screenshot = available && listen('SBCombinationHardwareButtonActions','performTakeScreenshotAction',pressed);
+  // The recognizer normally invokes the action. Register just one of them
+  // so a single press sequence can never reach our editor twice.
+  const triple = available && (listen('SBLockHardwareButton','triplePress:',triplePressed) ?
+    'gesture' : listen('SBLockHardwareButtonActions','performTriplePressActions',triplePressed) ? 'action' : null);
+  const ready = screenshot || !!triple;
   const edges = ['UISystemGestureView','_UISystemGestureWindow'].map(name =>
     ready && listen(name,'gestureRecognizerShouldBegin:',allowGesture));
   const shots = ['SSScreenSnapshotter','SSMainScreenSnapshotter','SSSnapshotter',
     'SSScreenCaptureAbilityCheck','MCProfileConnection'].map(name=>Number(!!cls(name))).join('');
-  log('Snip · __VERSION__ 截圖鍵 ' + Number(ready) + ' 快照 ' + shots +
+  log('Snip · __VERSION__ 截圖鍵 ' + Number(screenshot) +
+    ' 三按 ' + (triple||'無') + ' 快照 ' + shots +
     ' 手勢 ' + edges.map(Number).join('') + ' 繪圖 ' + Number(canDraw));
   if (typeof onPost === 'function') {
     try { onPost('com.apple.springboard.lockcomplete', close); } catch (_) {}
   }
-  onPrefs(() => {
-    if (!active() && session && session.captured) close();
-    const flag = !!pref('open');
-    if (!enabled || flag === toggle) return;
-    toggle = flag;
-    if (locked() || (session && session.web)) return;
-    try {
-      const board = cls('UIPasteboard').generalPasteboard();
-      edit(board.hasImages() ? board.image() : null,false);
-    } catch (_) { fail('無法開啟目前圖片'); }
-  });
+  function reportMode() {
+    if (!enabled) return;
+    const three=tripleMode();
+    if (three && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
+      optional(optional(cls('NSBundle'),'bundleWithPath:',
+        '/System/Library/PrivateFrameworks/AccessibilityUtilities.framework'),'load');
+    }
+    const supported=three ? !!triple : screenshot;
+    log('Snip · 觸發方式 '+(three?'連按三下側邊鍵':'取代原生截圖')+(supported?'':' · 系統未提供對應事件'));
+  }
+  onPrefs(reportMode);
   function enable(on) {
     enabled = !!on;
-    toggle = !!pref('open');
     if (!enabled) close();
+    else reportMode();
   }
   onSwitch(enable);
   enable(true);

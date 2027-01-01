@@ -82,7 +82,7 @@ function mosaicPreview(s) {
   } catch (_) {}
   try {
     if (!data) {
-      const ci = imageSource(s.input,s.captured).source;
+      const ci = imageSource(s.input,true).source;
       const [x,y,iw,ih] = ci.extent(), sx = width/iw, sy = height/ih;
       const mini = ci.imageByApplyingTransform_([sx,0,0,sy,-x*sx,-y*sy]);
       const ctx = cls('CIContext');
