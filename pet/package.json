@@ -4,7 +4,7 @@
   "version": "0.5.2",
   "author": "ting",
   "section": "Home Screen",
-  "description": "主畫面上的 Live2D 桌寵，點按會動作、說話。支援千早愛音與長崎爽世，含雙人對話。",
+  "description": "主畫面上的 Live2D 桌寵，點按會動作、說話。支援千早愛音與長崎爽世，含雙人對話。\nBring Anon Chihaya and Soyo Nagasaki to your Home Screen with Live2D. Tap to see them react, speak, or chat with each other.\n千早愛音と長崎そよがLive2Dでホーム画面に登場。タップすると動いたり、話したりします。二人の掛け合いも楽しめます。",
   "prefs": [
     {
       "key": "language",
