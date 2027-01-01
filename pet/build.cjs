@@ -95,10 +95,13 @@ function compile() {
 if (require.main === module) {
   const pkg = compile(), source = JSON.parse(read('../source.json'));
   const n = source.packages.findIndex(p => p.id === pkg.id);
+  const previousName = source.packages[n]?.name;
   if (n === -1) source.packages.push(pkg);
   else source.packages[n] = pkg;
-  const note = '、Live2D 透明桌寵';
-  if (!source.description.includes(note)) source.description += note;
+  if (previousName && previousName !== pkg.name) {
+    source.description = source.description.replace(previousName, () => pkg.name);
+  }
+  if (!source.description.includes(pkg.name)) source.description += '、' + pkg.name;
   fs.writeFileSync(path.join(dir, '../source.json'), JSON.stringify(source, null, 1) + '\n');
   console.log(source.packages.map(p => p.id + ' ' + p.version));
 }

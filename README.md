@@ -10,10 +10,12 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 - **MyGO!!!!! × Ave Mujica 像素時鐘** — 十位成員舉數字牌的鎖屏時鐘。
 - **MyGO!!!!! 充電動畫** — 插上充電線時播放手寫標誌動畫。
-- **Live2D 透明桌寵** — 主畫面桌寵，點按會動作、說話，支援愛音與爽世雙人對話。從 GitHub 自動下載模型，支援繁中、英文和日文字幕。
+- **BanG Dream! it's Ayon!!** — 主畫面上的透明 Live2D 桌寵，點按會動作、說話，支援愛音與爽世雙人對話。從 GitHub 自動下載模型，支援繁中、英文和日文字幕。
 - **AppData（中文版）** — 長按 App 圖示管理 App 資料，原作者 ZYN。
 
-### Live2D 0.5.1
+### BanG Dream! it's Ayon!! 0.5.2
+
+「Ayon」取自愛音（Anon）與爽世（Soyo）的名字。原有桌寵可直接更新，套件識別碼與設定鍵維持不變。
 
 **模型只從本 GitHub 倉庫的 [live2d](live2d) 目錄下載**，目前支援千早愛音和長崎爽世。不能匯入本機 ZIP、輸入其他模型網址或新增自訂角色。「自訂劇本」只切換對話內容，角色和造型仍來自同一組模型。
 

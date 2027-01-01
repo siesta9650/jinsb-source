@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const pkg = require('./build.cjs')();
 const feed = JSON.parse(fs.readFileSync(path.join(__dirname,'../source.json'), 'utf8'));
 assert.deepEqual(feed.packages.find(x=>x.id===pkg.id),pkg);
+assert.equal(pkg.id, 'com.ting.live2dpet');
+assert.equal(feed.description.split(pkg.name).length, 2);
 assert.equal(new Set(feed.packages.map(x=>x.id)).size, feed.packages.length);
 function simulate(opts={}) {
   const prefs=Object.fromEntries(pkg.prefs.map(p=>[p.key,p.default]));
