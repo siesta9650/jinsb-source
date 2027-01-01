@@ -9,10 +9,11 @@ assert.deepEqual(pkg,build());
 assert(!/shortcuts:|fetch\(|XMLHttpRequest|https?:\/\//i.test(pkg.script));
 const noop=()=>{};
 function simulate({native=true,available=true,backing='ci',missingSpace=false,ratio=1,
-                   ignoreCrop=false,photoHooks=true,rotate=false}={}){
+                   ignoreCrop=false,photoHooks=true,rotate=false,renderer='absent',
+                   png='ok',tiff=false,jpeg=false,onDraw=null}={}){
   const s={native,open:false,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     captures:0,conversions:0,triggerStates:[],previews:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
-    saves:[],sent:[],environments:[],orientation:0};
+    saves:[],sent:[],environments:[],orientation:0,attempts:[],draws:[],blocks:0};
   s.tick=ms=>{
     const end=s.t+ms;
     for(;;){
@@ -36,8 +37,26 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     return obj;
   }
   const surface={},snapshot={},encoded={length:()=>35};
-  const bitmap=objc({CIImage:()=>null,CGImage:()=>bitmap,imageOrientation:()=>0});
+  function resultImage(data,scale){
+    if(data===encoded)return bitmap;
+    return objc({data,scale:()=>scale,size:()=>[data.width/scale,data.height/scale],
+      CGImage:()=>data,isKindOfClass_:type=>type===classes.UIImage});
+  }
+  function tile(x,y,width,height){
+    return {length:()=>1,width,height,first:[x,y],last:[x+width-1,y+height-1]};
+  }
+  let target;
+  function draw(rect){
+    if(renderer==='throw')throw Error('draw failed');
+    const values=Array.from(rect,n=>n||0);
+    s.draws.push(values);
+    const [x,y]=values;
+    target.data=ignoreCrop?tile(0,0,1179,2556):tile(-x||0,-y||0,...target.size);
+    if(onDraw)onDraw(values,target.size,target.data);
+  }
+  const bitmap=objc({CIImage:()=>null,CGImage:()=>bitmap,imageOrientation:()=>0,drawInRect_:draw});
   const input=objc({size:()=>[393,852],scale:()=>3,isKindOfClass_:type=>type===classes.UIImage,
+    drawInRect_:draw,
     imageOrientation:()=>rotate?3:0,CIImage:()=>backing==='ci'?source:null,CGImage:()=>backing==='cg'?input:null,
     imageByPreparingForDisplay:()=>backing==='prepared'?bitmap:null,
     ss_CGImageBacked:()=>{
@@ -52,15 +71,30 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
   });
   s.input=input;
   const scene={respondsToSelector_:()=>true,screen:()=>({isEqual_:()=>true}),activationState:()=>0};
-  const source={colorSpace:()=>missingSpace?null:1,extent:()=>[0,0,1179*ratio,2556*ratio],
+  const source={colorSpace:()=>missingSpace?null:88,extent:()=>[0,0,1179*ratio,2556*ratio],
     imageByApplyingOrientation_:o=>{s.orientation=o;return source},
     imageByCroppingToRect_:rect=>({rect:Array.from(rect),respondsToSelector_:()=>false})};
-  const context={PNGRepresentationOfImage_format_colorSpace_options_(crop,format,space){
-    assert.equal(space,1);s.conversions++;
-    assert.equal(format,24);
+  function encode(crop,space,type){
+    s.attempts.push(type);
+    assert.equal(space,1);
+    assert.notEqual(crop,source);
+    if(type==='PNG'&&png==='throw')throw Error('PNG failed');
+    if(type==='PNG'&&png==='empty')return {length:()=>0};
+    if(type==='PNG'&&png!=='ok'||type==='TIFF'&&!tiff||type==='JPEG'&&!jpeg)return null;
+    s.conversions++;
     const [x,y,width,height]=ignoreCrop?[0,0,1179,2556]:crop.rect;
-    return {length:()=>1,width,height,first:[x,2556*ratio-y-height],last:[x+width-1,2556*ratio-y-1]};
-  }};
+    return tile(x,2556*ratio-y-height,width,height);
+  }
+  const context=objc({
+    workingFormat:()=>31,
+    PNGRepresentationOfImage_format_colorSpace_options_(crop,format,space){
+      assert.equal(format,24);return encode(crop,space,'PNG');
+    },
+    TIFFRepresentationOfImage_format_colorSpace_options_(crop,format,space){
+      assert.equal(format,31);return encode(crop,space,'TIFF');
+    },
+    JPEGRepresentationOfImage_colorSpace_options_:(crop,space)=>encode(crop,space,'JPEG')
+  });
   const alloc=methods=>({alloc:()=>methods});
   const view={setBackgroundColor_:noop,addSubview_:noop};
   const root={view:()=>view,presentedViewController:()=>s.presented,
@@ -72,20 +106,31 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     title:()=>s.title,loadHTMLString_baseURL_:html=>{s.html=html;s.title='Snip:1:layout:0,0,393,852'}};
   const classes={
     SBCombinationHardwareButtonActions:{instancesRespondToSelector_:key=>key==='performTakeScreenshotAction'},
-    SSScreenCapturer:{instancesRespondToSelector_:name=>available&&(name==='_environmentDescriptionFromImage:'||photoHooks)},
+    SSScreenCapturer:{instancesRespondToSelector_:name=>available&&(name==='_environmentDescriptionFromImage:'||
+      photoHooks===true||photoHooks==='send'&&name.startsWith('_send'))},
     UIPasteboard:{generalPasteboard:()=>({hasImages:()=>true,
-      image:()=>{s.reads++;return input},setData_forPasteboardType_:(png,format)=>s.writes.push({png,format})})},
+      image:()=>{s.reads++;return input},setImage_:img=>s.writes.push(img)})},
     UIScreen:{mainScreen:()=>({bounds:()=>s.screen,scale:()=>3})},
-    UIImage:objc({imageWithData_scale_:(data,scale)=>{
-      if(data===encoded)return bitmap;
-      return objc({data,scale:()=>scale,size:()=>[data.width/scale,data.height/scale],
-        isKindOfClass_:type=>type===classes.UIImage});
-    },ss_cgImageBackedImageFromImageSurface_:value=>value===snapshot?bitmap:null}),
+    UIImage:objc({imageWithData_scale_:resultImage,
+      imageWithCGImage_scale_orientation_:(pixels,scale,o)=>{assert.equal(o,0);return resultImage(pixels,scale)},
+      imageWithCIImage_:ci=>ci===source?{drawInRect_:draw}:null,
+      ss_cgImageBackedImageFromImageSurface_:value=>value===snapshot?bitmap:null}),
+    UIGraphicsImageRendererFormat:{preferredFormat:()=>objc({
+      setScale_:v=>s.renderScale=v,setOpaque_:v=>s.opaque=v,setPreferredRange_:v=>s.range=v
+    })},
+    UIGraphicsImageRenderer:alloc({initWithSize_format_:size=>({
+      imageWithActions_:fn=>{
+        target={size:Array.from(size)};
+        if(renderer!=='silent')fn();
+        if(renderer==='nil')return null;
+        return resultImage(target.data||tile(0,0,...size),1);
+      }
+    })}),
     CIColor:{colorWithRed_green_blue_alpha_:()=>({colorSpace:()=>1})},
     CIImage:objc({imageWithCGImage_:img=>img===bitmap||backing==='cg'?source:null,
       imageWithIOSurface_:value=>value===surface?source:null,
       alloc:()=>({initWithImage_:()=>backing==='ui'?source:null})}),
-    CIContext:{contextWithOptions_:()=>context},
+    CIContext:objc({contextWithOptions_:()=>context,defaultRGBColorSpace:()=>missingSpace?null:1}),
     UIApplication:{sharedApplication:()=>({connectedScenes:()=>({allObjects:()=>[scene]})})},
     SBLockScreenManager:{respondsToSelector_:()=>true,
       sharedInstance:()=>({respondsToSelector_:()=>true,isUILocked:()=>s.locked})},
@@ -104,6 +149,7 @@ function simulate({native=true,available=true,backing='ci',missingSpace=false,ra
     WKWebView:alloc({initWithFrame_configuration_:()=>web})
   };
   vm.runInNewContext(pkg.script,{cls:key=>classes[key]||null,hook:(c,k,cb)=>{s.hook[k]=cb;return true},
+    callback:renderer==='absent'?undefined:fn=>{s.blocks++;return ()=>{try{fn()}catch(e){s.callbackError=e}}},
     onPrefs:cb=>s.change=cb,pref:key=>s[key],onSwitch:cb=>s.enable=cb,
     after:(sec,cb)=>timer(sec,cb),every:(sec,cb)=>timer(sec,cb,true),whenGone:noop,
     log:msg=>s.log.push(msg),Date:{now:()=>s.t}});
@@ -141,10 +187,10 @@ for (const backing of ['ci','ui','cg','prepared','ss','sdrCG','sdr','io','snapsh
   assert.equal(s.captures,1);assert.deepEqual(s.triggerStates,[false]);
   assert.equal(s.writes.length,0);
   const env=s.deliver();assert.equal(env,s.environments[0]);s.tick(250);
-  const {png,format}=s.writes[0];
-  assert.equal(format,'public.png');assert.deepEqual(png.first,[31,75]);assert.deepEqual(png.last,[348,207]);
-  assert.deepEqual([png.width,png.height],[318,133]);
-  assert.equal(s.previews[0].data,png);
+  const {data}=s.writes[0];
+  assert.deepEqual(data.first,[31,75]);assert.deepEqual(data.last,[348,207]);
+  assert.deepEqual([data.width,data.height],[318,133]);
+  assert.equal(s.previews[0],s.writes[0]);
   s.send(env);s.save({id:env.id});
   assert.equal(s.sent[0].image,s.previews[0]);assert.equal(s.sent[0].cb,noop);
   assert.equal(s.saves[0].image,s.previews[0]);assert.notEqual(s.saves[0].image,s.input);
@@ -165,7 +211,7 @@ for (const backing of ['ci','ui','cg','prepared','ss','sdrCG','sdr','io','snapsh
   assert.equal(s.writes.length,0);
   s.presented=null;s.tick(300);assert(!s.visible);
   const zoom=simulate({ratio:2/3});zoom.begin();zoom.action('copy:30,60,300,150');zoom.deliver();zoom.tick(500);
-  assert.deepEqual(zoom.writes[0].png.first,[20,40]);assert.deepEqual(zoom.writes[0].png.last,[219,139]);
+  assert.deepEqual(zoom.writes[0].data.first,[20,40]);assert.deepEqual(zoom.writes[0].data.last,[219,139]);
 }
 for(const mode of ['cancel','lock','disable','timeout','rotate','invalid']){
   const s=simulate();s.begin();
@@ -207,4 +253,48 @@ for(const mode of ['cancel','lock','disable','timeout','rotate','invalid']){
   const partial=simulate({photoHooks:false,backing:'io'});partial.begin();partial.action('share:8,9,130,200');
   partial.deliver();partial.tick(400);assert.deepEqual(partial.shares[0].data.first,[8,9]);
 }
-console.log('PASS: live/manual selection, cancellation, CI/CG/SDR/iOS screenshot sources, rotation and zoom, PNG dimensions, scoped native preview/save, copy/share and failure paths');
+// Device log for 0.2.1: send=1, save=0, PNG encoder returned no data.
+for(const backing of ['ss','sdr','cg','io','ci']){
+  const s=simulate({backing,photoHooks:'send',png:'nil',renderer:'ok'});
+  assert.match(s.log[0],/傳送 1 儲存 0 繪圖 1/);
+  for(const action of ['copy','share']){
+    s.begin();s.action(action+':31,75,318,133');
+    const env=s.deliver();s.send(env);s.tick(500);
+    const out=action==='copy'?s.writes[0]:s.shares[0];
+    assert(out,s.log.join('\n'));
+    assert.equal(out,s.previews.at(-1));assert.equal(out,s.sent.at(-1).image);
+    assert.deepEqual(out.data.first,[31,75]);assert.deepEqual(out.data.last,[348,207]);
+    assert.equal(out.scale(),3);assert.deepEqual([out.data.width,out.data.height],[318,133]);
+    assert.deepEqual(s.draws.at(-1),[-31,-75,1179,2556]);assert.deepEqual(s.attempts,[]);
+    assert.equal(s.renderScale,1);assert.equal(s.opaque,false);assert.equal(s.range,2);
+    assert.equal(s.callbackError,undefined);assert.equal(s.blocks,1);
+    assert(s.log.some(line=>line.includes('/UIKit '+action)));
+    s.presented=null;s.tick(2000);
+  }
+  assert.equal(s.captures,2);assert.equal(s.reads,0);assert.equal(s.writes.length,1);assert.equal(s.shares.length,1);
+}
+for(const renderer of ['absent','nil','silent','throw'])for(const png of ['nil','empty','throw']){
+  for(const tiff of [true,false]){
+    const s=simulate({renderer,png,tiff,jpeg:true,backing:'ss',photoHooks:'send'});
+    s.begin();s.action('copy:900,2400,279,156');const env=s.deliver();s.send(env);s.tick(500);
+    assert.deepEqual(s.attempts,tiff?['PNG','TIFF']:['PNG','TIFF','JPEG']);
+    assert.deepEqual(s.writes[0].data.first,[900,2400]);assert.deepEqual(s.writes[0].data.last,[1178,2555]);
+    assert.equal(s.sent[0].image,s.writes[0]);assert.equal(s.writes[0],s.previews[0]);
+  }
+}
+for(const opts of [{renderer:'ok',ignoreCrop:true},{renderer:'silent',png:'nil'}]){
+  const s=simulate({...opts,backing:'ss',photoHooks:'send'});
+  s.begin();s.action('share:100,20,50,45');const env=s.deliver();s.send(env);s.tick(500);
+  assert(!s.writes.length&&!s.shares.length);assert.equal(s.sent[0].image,null);
+  assert.match(s.toast,/裁切失敗/);
+}
+{
+  const s=simulate({renderer:'ok',ratio:2/3});s.begin();s.action('copy:30,60,300,150');s.deliver();s.tick(500);
+  assert.deepEqual(s.draws[0],[-20,-40,786,1704]);
+  assert.deepEqual(s.writes[0].data.first,[20,40]);assert.deepEqual(s.writes[0].data.last,[219,139]);
+  const manual=simulate({png:'nil',jpeg:true});
+  manual.open=true;manual.change();manual.tick(300);manual.action('copy:10,15,80,93');
+  assert.deepEqual(manual.attempts,['PNG','TIFF']);
+  assert(!manual.writes.length&&!manual.shares.length&&!manual.captures);
+}
+console.log('PASS: live/manual selection, cancellation, CI/CG/SDR, rotation, zoom, native preview/save, UIKit copy/share with send=1 save=0, missing/failed PNG, fallback and failure paths');

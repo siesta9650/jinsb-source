@@ -138,14 +138,20 @@
     function standard(image, kind) {
       if (!image) return null;
       let source = optional(image, 'CIImage');
+      let bitmap = null;
       if (!source) {
         const pixels = optional(image, 'CGImage');
-        if (pixels) source = optional(ci, 'imageWithCGImage:', pixels);
+        if (pixels) {
+          source = optional(ci, 'imageWithCGImage:', pixels);
+          if (source) bitmap = image;
+        }
       }
       if (!source) {
         try { source = ci.alloc().initWithImage_(image); } catch (_) { return null; }
       }
-      return oriented(source, image, kind);
+      const result = oriented(source, image, kind);
+      if (result) result.bitmap = bitmap;
+      return result;
     }
     const regular = standard(input, 'UIImage');
     if (regular) return regular;
@@ -172,6 +178,69 @@
     }
     return standard(optional(input, 'imageByPreparingForDisplay'), 'display');
   }
+
+  // The resident engine can supply a native drawing callback. It holds onto
+  // callbacks, so reuse one and only keep the source during synchronous drawing.
+  const canDraw = typeof callback === 'function' && !!cls('UIGraphicsImageRenderer') &&
+    !!cls('UIGraphicsImageRendererFormat');
+  let drawAction = null, drawing = null;
+  function drawSelection() {
+    const d = drawing;
+    if (!d || d.done) return;
+    d.image.drawInRect_(d.rect);
+    d.done = true;
+  }
+  function drawBitmap(decoded, rect, width, height, scale) {
+    if (!canDraw || drawing) return null;
+    const ui = cls('UIImage');
+    const image = decoded.bitmap || optional(ui, 'imageWithCIImage:', decoded.source);
+    if (!image) return null;
+    if (!drawAction) drawAction = callback(drawSelection);
+    if (!drawAction) return null;
+    const format = cls('UIGraphicsImageRendererFormat').preferredFormat();
+    format.setScale_(1); // Integer pixel edges, including nonmultiples of the display scale.
+    format.setOpaque_(false);
+    optional(format, 'setPreferredRange:', 2); // Standard dynamic range.
+    const renderer = cls('UIGraphicsImageRenderer').alloc().initWithSize_format_([width,height], format);
+    if (!renderer) return null;
+    const d = drawing = {image, rect, done:false};
+    try {
+      const rendered = renderer.imageWithActions_(drawAction);
+      const pixels = d.done && optional(rendered, 'CGImage');
+      if (!pixels) return null;
+      return optional(ui, 'imageWithCGImage:scale:orientation:', pixels, scale, 0) || rendered;
+    } finally { drawing = null; }
+  }
+
+  // The nonresident bridge cannot pass a drawing callback. Use an RGB output
+  // space independent of the screen's HDR profile, and never encode the source.
+  function encodeCrop(source, rect, scale, live) {
+    let crop = source.imageByCroppingToRect_(rect);
+    if (!crop) throw Error('無法裁切影像');
+    crop = optional(crop, 'imageBySettingProperties:', {}) || crop;
+    const ctx = cls('CIContext'), ui = cls('UIImage');
+    const context = ctx.contextWithOptions_(null);
+    const space = optional(ctx, 'defaultRGBColorSpace') ||
+      cls('CIColor').colorWithRed_green_blue_alpha_(0,0,0,1).colorSpace();
+    if (!space || !context) throw Error('無法建立 RGB 繪圖環境');
+    function decode(data, path) {
+      if (!data || !data.length()) return null;
+      const image = ui.imageWithData_scale_(data, scale);
+      return image ? {image, path} : null;
+    }
+    const png = decode(optional(context, 'PNGRepresentationOfImage:format:colorSpace:options:',
+      crop, 24, space, {}), 'PNG');
+    if (png) return png;
+    // A lossless alternative using the context's own pixel format.
+    const format = optional(context, 'workingFormat');
+    const tiff = format && decode(optional(context, 'TIFFRepresentationOfImage:format:colorSpace:options:',
+      crop, format, space, {}), 'TIFF');
+    if (tiff) return tiff;
+    // Only an opaque live screenshot may use JPEG. Preserve alpha on imports.
+    if (live) return decode(optional(context, 'JPEGRepresentationOfImage:colorSpace:options:',
+      crop, space, {kCGImageDestinationLossyCompressionQuality:1}), 'JPEG');
+    return null;
+  }
   function render(input, job) {
     const decoded = imageSource(input, job.live);
     if (!decoded) {
@@ -192,30 +261,28 @@
     if (width <= 0 || height <= 0 || (width === w && height === h && (rw !== sw || rh !== sh))) {
       throw Error('選取範圍無法對應到截圖');
     }
-    let crop = source.imageByCroppingToRect_([ox+left,oy+h-bottom,width,height]);
-    if (!crop) throw Error('無法裁切影像');
-    if (crop.respondsToSelector_('imageBySettingProperties:')) crop = crop.imageBySettingProperties_({});
-    let space = source.colorSpace();
-    if (!space) space = cls('CIColor').colorWithRed_green_blue_alpha_(0,0,0,1).colorSpace();
-    if (!space) throw Error('無法轉換色彩空間');
-    const context = cls('CIContext').contextWithOptions_(null);
-    const rgba8 = 24; // kCIFormatRGBA8
-    const png = context.PNGRepresentationOfImage_format_colorSpace_options_(crop, rgba8, space, {});
-    if (!png || !png.length()) throw Error('無法輸出 PNG');
-    // Verify the encoded bytes, so every destination receives the same crop.
-    const image = cls('UIImage').imageWithData_scale_(png, Number(input.scale()) || 1);
-    if (!image) throw Error('無法建立選區影像');
+    // UIKit draws from the top left, Core Image crops from the bottom left.
+    const inputScale = Number(input.scale()) || 1;
+    let image, path = 'UIKit';
+    try { image = drawBitmap(decoded, [-left,-top,w,h], width, height, inputScale); }
+    catch (_) { log('Snip · UIKit 繪圖不可用'); }
+    if (!image) {
+      const fallback = encodeCrop(source, [ox+left,oy+h-bottom,width,height], inputScale, job.live);
+      if (!fallback) throw Error(kind + ' 選區輸出失敗，繪圖 ' + Number(canDraw));
+      ({image, path} = fallback);
+    }
     const scale = Number(image.scale()), size = image.size();
     if (Math.round(size[0]*scale) !== width || Math.round(size[1]*scale) !== height) {
       throw Error('輸出尺寸與選區不符');
     }
-    log('Snip · ' + kind + ' ' + job.action + ' ' + w + '×' + h + ' → ' + width + '×' + height);
-    return {png, image};
+    log('Snip · ' + kind + '/' + path + ' ' + job.action + ' ' + w + '×' + h + ' → ' + width + '×' + height);
+    return {image};
   }
   function finish(job, result) {
     if (!enabled || locked()) return;
     if (job.action === 'copy') {
-      cls('UIPasteboard').generalPasteboard().setData_forPasteboardType_(result.png, 'public.png');
+      cls('UIPasteboard').generalPasteboard().setImage_(result.image);
+      log('Snip · 已送到剪貼板');
       toast('已複製選取範圍');
       return;
     }
@@ -276,8 +343,10 @@
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
       if (s.share) {
-        if (s.root.presentedViewController()) s.didPresent = true;
-        else if (s.didPresent || now() - s.presentedAt > 1500) {
+        if (s.root.presentedViewController()) {
+          if (!s.didPresent) log('Snip · 已開啟儲存選單');
+          s.didPresent = true;
+        } else if (s.didPresent || now() - s.presentedAt > 1500) {
           s.share = null;
           if (s.didPresent) close();
           else fail('分享選單無法開啟');
@@ -336,9 +405,14 @@
   }
   function sending(self, orig, environment, image) {
     const entry = matching(environment);
-    if (!entry || !optional(image, 'isKindOfClass:', cls('UIImage'))) return orig();
+    if (!entry) return orig();
+    if (!optional(image, 'isKindOfClass:', cls('UIImage'))) {
+      log('Snip · 系統傳送未另附 UIImage');
+      return orig();
+    }
     // Keep the environment and completion block. On failure there is no
     // separate image to save to Photos.
+    log('Snip · 系統傳送' + (entry.image ? '使用選區' : '略過原圖'));
     return orig(environment, entry.image);
   }
   function saving(self, orig, image, environment) {
@@ -391,7 +465,7 @@
   const send = ready && listen('SSScreenCapturer', '_sendEnvironmentDescription:savingImageToPhotos:withCompletion:', sending);
   const save = ready && listen('SSScreenCapturer', '_saveImageToPhotoLibrary:environmentDescription:', saving);
   log('Snip · __VERSION__ 截圖鍵 ' + Number(!!ready) + ' 影像 ' + Number(output) +
-    ' 傳送 ' + Number(!!send) + ' 儲存 ' + Number(!!save));
+    ' 傳送 ' + Number(!!send) + ' 儲存 ' + Number(!!save) + ' 繪圖 ' + Number(canDraw));
   onPrefs(() => {
     if (!active()) { pending = null; recent.clear(); close(); }
     const flag = !!pref('open');
