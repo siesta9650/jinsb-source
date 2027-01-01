@@ -1,0 +1,15 @@
+{
+  "id": "com.ting.snip",
+  "name": "框選截圖 · Snip",
+  "version": "0.1.0",
+  "author": "ting",
+  "section": "Utilities",
+  "description": "實驗版。原生截圖後在畫面上拖曳框選，複製局部圖片或分享至照片。保留系統截圖原有行為。",
+  "prefs": [
+    { "kind": "switch", "key": "native", "title": "原生截圖後進入框選（實驗）", "default": true },
+    { "kind": "note", "key": "how", "title": "短按側邊鍵＋音量加。建議在「設定 → 一般 → 螢幕擷取」關閉全螢幕預覽。系統仍可能保留完整原圖。" },
+    { "kind": "note", "key": "save", "title": "拖框後可移動或拉八個控制點。點藍色按鈕複製，或點分享後選「儲存影像」。點 × 只關閉框選。" },
+    { "kind": "switch", "key": "open", "title": "手動框選已拷貝的圖片（切換一次）", "default": false },
+    { "kind": "note", "key": "manual", "title": "若系統無法直接開啟框選，先在截圖預覽中拷貝影像，再切換上方開關。只有手動使用時才讀取剪貼板圖片。" }
+  ]
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Snip:loading</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+:root{font:15px -apple-system,BlinkMacSystemFont,sans-serif;color:white;--blue:#4ec6ff;--panel:rgba(29,32,40,.97)}
+html,body,main{position:fixed;inset:0;margin:0;overflow:hidden;background:transparent}
+#stage{position:absolute;cursor:crosshair}
+#mask{position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#02040a66}
+#shade{box-shadow:0 0 0 8000px #02040a89}
+#box,#shade{position:absolute;pointer-events:none}
+#box{outline:2px solid var(--blue);box-shadow:inset 0 0 0 1px #06233d82}
+i{width:12px;height:12px;background:#fff;border:1.5px solid var(--blue);border-radius:50%;position:absolute;transform:translate(-50%,-50%);box-shadow:0 1px 4px #0005}
+i.r{left:100%}i.b{top:100%}
+i.h{left:50%;width:25px;height:7px;border-radius:8px}
+i.v{top:50%;height:25px;width:7px;border-radius:8px}
+#box.narrow i.h,#box.short i.v{display:none}
+#safe{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));pointer-events:none}
+@media(orientation:portrait){#safe{top:max(54px,env(safe-area-inset-top));bottom:max(30px,env(safe-area-inset-bottom))}}
+nav,output{position:absolute;color:#f7f9ff;background:var(--panel);box-shadow:0 4px 22px #0005;border:1px solid #ffffff33;white-space:nowrap}
+output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:4px 11px;border-radius:9px}
+nav{padding:4px;border-radius:16px;display:flex;align-items:center;gap:3px}
+button{width:46px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:inherit;border-radius:11px;padding:0}
+button:active{background:#ffffff33}button:disabled{opacity:.4}
+svg{fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;width:23px;height:23px}
+#copy{color:#06243b;background:var(--blue)}
+#guide{display:flex;align-items:center;gap:9px;padding-left:12px;font-weight:500}
+#guide svg{color:var(--blue)}#guide span{padding-right:12px}
+#cancel{position:relative;margin-left:5px}
+#cancel:after{content:"";width:1px;height:22px;background:#fff3;position:absolute;left:-5px}
+[hidden]{display:none!important}
+</style>
+<main><div id="stage">
+<div id="mask"><div id="shade" hidden></div></div>
+<div id="box" hidden><i></i><i class="r"></i><i class="b"></i><i class="r b"></i>
+<i class="h"></i><i class="v"></i><i class="v r"></i><i class="h b"></i></div>
+</div></main>
+<div id="safe"></div>
+<output aria-live="polite" hidden></output>
+<nav aria-label="截圖工具">
+<div id="guide"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 12h8m-4-4v8"/></svg><span>拖曳框選截圖</span></div>
+<button hidden id="reset" title="重選" aria-label="重選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
+<button hidden id="share" title="儲存影像或分享" aria-label="儲存影像或分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg></button>
+<button hidden id="copy" title="複製" aria-label="複製"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg></button>
+<button id="cancel" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+</nav>
+<script>
+'use strict';
+const [W,H]=__SIZE__;
+const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('nav');
+const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
+let sel=null, drag=null, busy=false, seq=0, message='';
+const announce=value=>{document.title='Snip:'+(++seq)+':'+value};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function place(el,x,y){el.style.left=x+'px';el.style.top=y+'px'}
+function position(el,x,y,w,h){
+  place(el,x,y);el.style.width=w+'px';el.style.height=h+'px';
+}
+function layout(){
+  const k=Math.min(innerWidth/W,innerHeight/H);
+  if(!k)return;
+  position(stage,(innerWidth-W*k)/2,(innerHeight-H*k)/2,W*k,H*k);
+  const r=stage.getBoundingClientRect();
+  drag=null;
+  announce('layout:'+[r.x,r.y,r.width,r.height].join(','));
+  draw();
+}
+function draw(){
+  const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
+  box.hidden=shade.hidden=output.hidden=!ok;
+  $('#mask').style.background=ok?'transparent':'';
+  bar.hidden=!!drag;
+  $('#guide').hidden=ok;
+  for(const b of [share,reset,copy]){ b.hidden=!ok;b.disabled=busy }
+  if(!ok){place(bar,(innerWidth-bar.offsetWidth)/2,safe.top+6);return}
+  const r=stage.getBoundingClientRect();
+  const x=sel.x*r.width/W,y=sel.y*r.height/H,w=sel.w*r.width/W,h=sel.h*r.height/H;
+  for(const el of [box,shade])position(el,x,y,w,h);
+  box.classList.toggle('narrow', w<68);box.classList.toggle('short',h<68);
+  const left=x+r.left,top=y+r.top,bottom=top+h;
+  output.textContent=message||sel.w+' × '+sel.h;
+  const above=top-output.offsetHeight-13;
+  const by=bottom+14+bar.offsetHeight<=safe.bottom?bottom+14:
+    top-14-bar.offsetHeight>=safe.top?top-14-bar.offsetHeight:safe.bottom-bar.offsetHeight;
+  const oy=above>=safe.top && (drag||above>=by+bar.offsetHeight||above+output.offsetHeight<by)?
+    above:clamp(top+14,safe.top,safe.bottom-output.offsetHeight);
+  place(output,clamp(left,safe.left,safe.right-output.offsetWidth),oy);
+  place(bar,clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth),by);
+}
+function point(e){
+  const r=stage.getBoundingClientRect();
+  return {x:clamp(Math.round((e.clientX-r.left)*W/r.width),0,W),
+          y:clamp(Math.round((e.clientY-r.top)*H/r.height),0,H)};
+}
+stage.onpointerdown=e=>{
+  if(busy||drag||!e.isPrimary||e.button!==0)return;
+  message='';
+  stage.setPointerCapture(e.pointerId);
+  const p=point(e),r=stage.getBoundingClientRect();
+  drag={id:e.pointerId,start:p,before:sel,mode:'draw'};
+  if(sel){
+    const {x,y,w,h}=sel;
+    const dx=(p.x-x)*r.width/W,dy=(p.y-y)*r.height/H;
+    const sw=w*r.width/W,sh=h*r.height/H;
+    const ax=Math.min(Math.abs(dx),Math.abs(dx-sw))<=Math.min(18,sw*.32);
+    const ay=Math.min(Math.abs(dy),Math.abs(dy-sh))<=Math.min(18,sh*.32);
+    if(dx>=-18&&dx<=sw+18&&dy>=-18&&dy<=sh+18&&(ax||ay)){
+      drag.start={x:dx<sw/2?x+w:x,y:dy<sh/2?y+h:y};
+      drag.mode='resize';drag.ax=ax;drag.ay=ay;
+    }else if(dx>=0&&dy>=0&&dx<=sw&&dy<=sh)drag.mode='move';
+  }
+  if(drag.mode==='draw')sel=null;
+  draw();
+};
+function update(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  const p=point(e),a=drag.start,s=drag.before;
+  if(drag.mode==='move'){
+    sel={x:clamp(s.x+p.x-a.x,0,W-s.w),y:clamp(s.y+p.y-a.y,0,H-s.h),w:s.w,h:s.h};
+  }else{
+    sel={x:Math.min(p.x,a.x),y:Math.min(p.y,a.y),w:Math.abs(p.x-a.x),h:Math.abs(p.y-a.y)};
+    if(drag.mode==='resize'){
+      if(!drag.ax){sel.x=s.x;sel.w=s.w}
+      if(!drag.ay){sel.y=s.y;sel.h=s.h}
+    }
+  }
+  draw();
+}
+stage.onpointermove=update;
+stage.onpointerup=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  update(e);
+  if(!sel.w||!sel.h)sel=drag.before;
+  drag=null;draw();
+};
+stage.onpointercancel=stage.onlostpointercapture=e=>{
+  if(drag&&drag.id===e.pointerId){sel=drag.before;drag=null;draw()}
+};
+$('#cancel').onclick=()=>announce('cancel');
+reset.onclick=()=>{sel=null;message='';draw()};
+for(const b of [copy,share]) b.onclick=()=>{
+  if(busy||!sel||drag)return;
+  busy=true;message=b===copy?'正在複製…':'請選「儲存影像」';draw();
+  announce(b.id+':'+[sel.x,sel.y,sel.w,sel.h].join(','));
+};
+window.resumeEditor=text=>{busy=false;message=text;draw()};
+// A native touch drag can suppress the next compatibility click. Dispatch
+// each primary touch once, while retaining normal mouse and keyboard clicks.
+for(const button of document.querySelectorAll('button')){
+  let touch=null, lastTouch=-Infinity;
+  button.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'&&e.isPrimary)touch=e.pointerId;
+  });
+  button.addEventListener('pointercancel',()=>{touch=null});
+  button.addEventListener('pointerup',e=>{
+    if(e.pointerId!==touch)return;
+    touch=null;
+    const r=button.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+    lastTouch=performance.now();
+    button.click();
+  });
+  button.addEventListener('click',e=>{
+    if(e.isTrusted&&e.detail&&performance.now()-lastTouch<500)e.stopImmediatePropagation();
+  },true);
+}
+window.onresize=layout;
+window.onkeydown=e=>{if(e.key==='Escape')announce('cancel')};
+layout();
+</script></html>

@@ -46,6 +46,17 @@
    "file": "packages/com.ting.appdata-zh-1.2.7-zh.json",
    "sha256": "ffef9d93a8037e8a3109f0740d491c8575c41f9c6f8cfc78c090f50057a6297e",
    "icon": "icons/com.ting.appdata-zh.png"
+  },
+  {
+   "id": "com.ting.snip",
+   "name": "框選截圖 · Snip",
+   "version": "0.1.0",
+   "author": "ting",
+   "section": "Utilities",
+   "description": "實驗版。原生截圖後在畫面上拖曳框選，複製局部圖片或分享至照片。保留系統截圖原有行為。",
+   "file": "packages/com.ting.snip-0.1.0.json",
+   "sha256": "578d4ac4becbc4d8bc77c4f00d3d9884e4d6f47d0a073cce278edbaf5b67bcc6",
+   "icon": "icons/com.ting.snip.png"
   }
  ]
 }
