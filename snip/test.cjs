@@ -13,9 +13,9 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
-                   textInput=false}={}){
+                   textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true}={}){
   const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
-    photos:[],panels:[],buttons:[],permissions:[],animations:[],
+    photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
     ocr:[],strings:[],lines,keys:[],displayed:null,orientation:0,attempts:[],draws:[],blocks:0};
   s.tick=ms=>{
@@ -142,6 +142,16 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     setRecognitionLanguages_:langs=>s.langs=Array.from(langs),
     results:()=>s.lines.map(line=>({topCandidates_:n=>n===1?[{string:()=>line}]:[]}))});
   const classes={
+    NSLocale:objc({preferredLanguages:()=>[locale]}),
+    SSScreenCapturer:systemSound==='missing'?null:objc({playScreenshotSound:()=>{
+      if(systemSound==='error')throw Error('unavailable');
+      s.sounds.push('screenshot');
+    }}),
+    UIDevice:objc({currentDevice:()=>objc({_playSystemSound_:value=>s.sounds.push(value)})}),
+    SSUIService:editor&&alloc({init:()=>objc({showScreenshotUIForImage_options_:(image,options)=>{
+      assert(options && options.defaults);s.edits.push(image);
+    }})}),
+    SSUIServiceOptions:alloc({init:()=>({defaults:true})}),
     SBCombinationHardwareButtonActions:{instancesRespondToSelector_:key=>key==='performTakeScreenshotAction'},
     SBLockHardwareButtonActions:{instancesRespondToSelector_:key=>three==='action'&&key==='performTriplePressActions'},
     SBLockHardwareButton:{instancesRespondToSelector_:key=>three==='gesture'&&key==='triplePress:'},
@@ -204,7 +214,7 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     UIColor:{clearColor:color,whiteColor:color,colorWithRed_green_blue_alpha_:color},
     UIWindow:alloc({initWithWindowScene_:()=>objc({isHidden:()=>!s.visible,isKeyWindow:()=>true,makeKeyWindow:()=>s.keys.push('editor'),
       makeKeyAndVisible:()=>{s.visible=true},windowLevel:()=>s.windowLevel,setWindowLevel_:n=>s.windowLevel=n,setUserInteractionEnabled_:noop,
-      setHidden_:v=>{s.visible=!v},setFrame_:noop,setRootViewController_:noop,setOpaque_:noop,setBackgroundColor_:noop})}),
+      setHidden_:v=>{s.visible=!v},setFrame_:v=>s.windowFrame=Array.from(v),setRootViewController_:noop,setOpaque_:noop,setBackgroundColor_:noop})}),
     UILabel:alloc({initWithFrame_:()=>({setText_:v=>s.toast=v,setAdjustsFontSizeToFitWidth_:noop,setMinimumScaleFactor_:noop,
       setFrame_:noop,setUserInteractionEnabled_:noop,setTextColor_:noop,setBackgroundColor_:noop,
       setClipsToBounds_:noop,setTextAlignment_:noop,layer:()=>({setCornerRadius_:noop}),setFont_:noop})}),
@@ -259,6 +269,7 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
       addAnimation_forKey_:(_,key)=>s.animations.push(key)});
     const item=objc({layer:()=>layer,setFrame_:v=>item.frame=Array.from(v),setHidden_:v=>item.hidden=v,
       setUserInteractionEnabled_:v=>item.active=v,addSubview_:noop,removeFromSuperview:noop,
+      addGestureRecognizer_:g=>item.swipe=g,
       setBackgroundColor_:noop,setAccessibilityLabel_:v=>item.label=v,setIsAccessibilityElement_:noop,
       setTitle_forState_:name=>item.title=name,setTitleColor_forState_:noop,isEqual_:obj=>item===obj,
       setTag_:tag=>item.id=tag,tag:()=>item.id,setClipsToBounds_:noop,setOverrideUserInterfaceStyle_:noop,
@@ -268,6 +279,13 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     return item;
   };
   if(material){
+    classes.UISwipeGestureRecognizer=alloc({initWithTarget_action_:(owner,sel)=>{
+      const g=objc({isEqual_:v=>g===v,setDirection_:v=>{g.direction=v},fire:()=>s.methods[sel][1](owner,noop,g)});
+      return g;
+    }});
+    classes.UIImageView.alloc().initWithFrame_=v=>toolbarObj({
+      setImage_:value=>s.thumbnail=value,setContentMode_:noop
+    });
     classes.UIButton={buttonWithType_:()=>{const b=toolbarObj({});s.buttons.push(b);return b}};
     classes.UIVisualEffectView=alloc({initWithEffect_:effect=>{
       const group=toolbarObj({effect,contentView:()=>view});s.panels.push(group);return group;
@@ -423,8 +441,15 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
   assert.equal(old.reads,0);assert(!old.visible);assert.equal(old.triple(),43);
   assert.equal(old.captures,0);old.begin();assert.equal(old.captures,1);
 }
-const trigger='連按三下側邊鍵';
-assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note'),[{kind:'choice',key:'trigger',title:'觸發方式',default:'取代原生截圖',options:['取代原生截圖',trigger]}]);
+const trigger='三按側鍵 / Triple-click';
+assert.equal(pkg.name,'Screen Snip');
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','saveSound']);
+assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['截圖鍵 / Screenshot',trigger]);
+assert.equal(pkg.prefs.find(p=>p.key==='saveSound').default,true);
+{
+  const legacy=simulate({trigger:'連按三下側邊鍵'});
+  assert.equal(legacy.press(),57);legacy.triple();assert.equal(legacy.captures,1);
+}
 for(const three of ['action','gesture']){
   const s=simulate({trigger,three});
   assert.equal(s.press(),57);assert.equal(s.captures,0);
@@ -593,3 +618,78 @@ for(const lock of [true,false]){
   s.tick(500);noExport(s);assert(!s.visible);assert(!s.handler);
 }
 console.log('PASS 0.4.0: UIKit and Core Image compositing, chunk transfer, cancellation, malformed input and failed overlays never export a bare crop');
+
+// Successful Photos completion is the only trigger for sound and preview.
+for(const action of ['save','both'])for(const full of [true,false]){
+  const s=simulate({renderer:'ok',photoResult:'pending',material:'glass',locale:'en-US'});
+  s.begin();const frozen=s.displayed;
+  const rect=full?'0,0,1179,2556':'25,71,358,109';
+  s.action(action+':'+rect);
+  const image=s.photos[0];
+  assert(image);assert.equal(s.sounds.length,0);assert(!s.thumbnail);
+  s.photoDone();s.photoDone();s.tick(400);
+  assert.deepEqual(s.sounds,['screenshot']);
+  assert.equal(s.photos.length,1);assert.equal(s.thumbnail,image);
+  assert.equal(s.edits.length,0);assert.equal(s.captures,1);assert(!s.handler);
+  assert.equal(image===frozen,full);
+  if(action==='both')assert.equal(s.writes[0],image);
+  assert.deepEqual(image.data.first,full?[0,0]:[25,71]);
+  const [x,y,w,h]=s.windowFrame;
+  assert(x>=0&&x<50&&w<170&&y>500&&y+h<=852);
+  assert.equal(s.gesture('HomeGesture'),true);
+  const button=s.buttons.at(-1);
+  assert.match(button.label,/Open in the iOS screenshot editor/);
+  assert.equal(button.swipe.direction,2);
+  button.tap();button.tap();s.tick(6000);
+  assert.deepEqual(s.edits,[image]);assert.equal(s.sounds.length,1);
+  assert.equal(s.captures,1);assert.equal(s.photos.length,1);
+  assert(!s.visible);
+}
+for(const action of ['copy','share','ocr','cancel']){
+  const s=simulate({material:'glass',saveSound:true});
+  s.begin();s.action(action==='cancel'?action:action+':25,71,358,109');
+  assert.equal(s.sounds.length+s.edits.length+s.photos.length,0);assert(!s.thumbnail);
+}
+for(const args of [{photoStatus:2},{photoResult:'pending'},{photoResult:'error'},{photoResult:'unsupported'},
+  {photoResult:'throw'},{classesAvailable:false}]){
+  const s=simulate({material:'glass',...args});s.begin();s.action('both:30,10,260,83');s.tick(22000);
+  if(args.photoResult==='pending')s.photoDone();
+  assert.equal(s.sounds.length+s.edits.length,0);assert(!s.thumbnail);
+}
+for(const args of [{saveSound:false},{systemSound:'missing'},{systemSound:'error'},{copyFailed:true}]){
+  const s=simulate({material:'glass',...args});s.begin();s.action('both:10,30,210,331');
+  assert.equal(s.thumbnail,s.photos[0]);assert(s.thumbnail);
+  assert.deepEqual(s.sounds,args.copyFailed?['screenshot']:args.systemSound==='missing'?[1108]:[]);
+}
+for(const event of ['swipe','timeout','lock','turn','disable','new','stock','unavailable']){
+  const s=simulate({material:'glass',editor:event!=='unavailable'});
+  s.begin();s.action('save:10,20,146,270');
+  const button=s.buttons.at(-1);
+  if(event==='swipe')button.swipe.fire();
+  if(event==='lock')s.lockComplete();
+  if(event==='turn')s.screen=[0,0,852,393];
+  if(event==='disable')s.enable(false);
+  if(event==='new')s.press();
+  if(event==='stock'){s.trigger=trigger;s.change();assert.equal(s.press(),57)}
+  if(event==='unavailable'){button.tap();assert.match(s.toast,/無法開啟系統編輯器/)}
+  s.tick(event==='timeout'?6000:400);
+  button.tap();
+  assert.equal(s.edits.length,0);assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
+  assert.equal(s.captures,event==='new'?2:1);
+  if(event!=='new'&&event!=='unavailable')assert(!s.visible,event);
+}
+{
+  const s=simulate({material:'glass',trigger,saveSound:true});
+  assert.equal(s.press(),57);assert.equal(s.sounds.length,0);assert.equal(s.photos.length,0);
+  s.saveSound=false;s.change();s.triple();s.tick(200);s.action('save:4,5,66,99');
+  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,0);
+  s.saveSound=true;s.change();s.triple();s.tick(200);s.action('save:4,5,66,99');
+  assert.equal(s.sounds.length,1);
+}
+{
+  const s=simulate({renderer:'ok',material:'glass',decodeInk:layer});
+  s.begin();s.post('1:'+packet);s.tick(450);s.buttons.at(-1).tap();
+  assert.equal(s.edits[0].data.ink,'layer');
+  assert.equal(s.edits[0],s.photos[0]);assert.equal(s.edits[0],s.writes[0]);
+}
+console.log('PASS 0.4.3 sound, thumbnail, native image handoff, swipe, lock, timeout, failure, new capture and stock action isolation');

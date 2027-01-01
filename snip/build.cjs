@@ -13,6 +13,8 @@ function compile() {
   const html = editorHTML();
   new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   pkg.script = read('tweak.js').replace('__VERSION__', pkg.version)
+    .replace('__ENGLISH__', () => JSON.stringify(JSON.parse(read('en.json'))))
+    .replace('__PREVIEW__', () => read('preview.js').trim().replace(/^/gm,'  '))
     .replace('__TOOLBAR__', () => read('toolbar.js').trim().replace(/^/gm,'  '))
     .replace('__PHOTOS__', () => read('photos.js').trim().replace(/^/gm,'  '))
     .replace('__INK__', () => read('ink.js').trim().replace(/^/gm,'  '))

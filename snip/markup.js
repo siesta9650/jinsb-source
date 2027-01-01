@@ -44,8 +44,8 @@ const markup=(()=>{
     $('#colors').hidden=mode==='mosaic';
     for(const el of $('#colors').children)pressed(el,el.dataset.color===color);
     hint.hidden=mode==='shape'||text;
-    hint.textContent=mode==='text'?'點圖加入文字':mode==='pen'?'筆畫粗細':
-      pending?'準備馬賽克…':thumbnail?'拖曳框選馬賽克':'載入失敗，點此重試';
+    hint.textContent=tr(mode==='text'?'點圖加入文字':mode==='pen'?'筆畫粗細':
+      pending?'準備馬賽克…':thumbnail?'拖曳框選馬賽克':'載入失敗，點此重試');
     if(mode){
       const [min,max]=limits[mode];
       $('#smaller').disabled=sizes[mode]<=min;
@@ -56,7 +56,7 @@ const markup=(()=>{
   }
   for(const [label,value] of swatches){
     const button=document.createElement('button');
-    button.setAttribute('aria-label',label+'色');
+    button.setAttribute('aria-label',tr(label+'色'));
     button.dataset.color=value;
     const sample=document.createElement('span');
     sample.style.background=value;

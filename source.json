@@ -1,7 +1,7 @@
 {
- "name": "ting 的 jinsb 來源",
+ "name": "Ting's Tweaks",
  "icon": "icon.png",
- "description": "MyGO!!!!! × Ave Mujica 像素時鐘與 MyGO!!!!! 充電動畫、BanG Dream! it's Ayon!!",
+ "description": "MyGO!!!!! 與 Ave Mujica 主題、Live2D 桌寵和 jinsb 實用工具。\nMyGO!!!!! and Ave Mujica themes, Live2D pets, and utilities for jinsb.",
  "packages": [
   {
    "id": "com.ting.mygotime",
@@ -49,13 +49,13 @@
   },
   {
    "id": "com.ting.snip",
-   "name": "框選截圖 · Snip",
-   "version": "0.4.2",
+   "name": "Screen Snip",
+   "version": "0.4.3",
    "author": "ting",
    "section": "Utilities",
-   "description": "按截圖鍵或連按三下側邊鍵定格畫面。可框選、標註、加馬賽克，再儲存、複製、分享或辨識文字。",
-   "file": "packages/com.ting.snip-0.4.2.json",
-   "sha256": "cfe4e75aa4a00f8ed44af2cfd2e9ff7b8e3bb6f2be3ea40487879783abf5a36e",
+   "description": "框選或全螢幕截圖，支援畫筆、形狀、文字、馬賽克和 OCR。可儲存、複製或分享，存入照片後點左下角縮圖繼續編輯。\nCapture part of your screen or the whole display. Draw, add shapes and text, pixelate details, or copy text with OCR. Save, copy, or share your screenshot. Tap the thumbnail after saving to keep editing in iOS.",
+   "file": "packages/com.ting.snip-0.4.3.json",
+   "sha256": "7117419f6c65e0ba5a71651431c59b552d9ca5c906aca99111d3f89cb13180f2",
    "icon": "icons/com.ting.snip.png"
   }
  ]

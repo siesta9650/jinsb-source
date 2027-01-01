@@ -54,10 +54,11 @@ function makeBars(s) {
       const group = {panel,top,items:[],shown:false,serial:0};
       panels.push(group);
       for (let i=top?0:3;i<(top?3:tools.length);i++) {
-        const [id,name,symbol] = tools[i];
+        const [id,title,symbol] = tools[i];
+        const name=tr(title);
         const button = cls('UIButton').buttonWithType_(0);
         button.setTag_(i+1);
-        button.setAccessibilityLabel_(id==='ocr'?'OCR 辨識文字':id==='reset'?'重新框選':name);
+        button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'?tr('重新框選'):name);
         button.setIsAccessibilityElement_(true);
         button.layer().setCornerRadius_(top?22:21);
         optional(button.layer(),'setCornerCurve:','continuous');
@@ -122,7 +123,7 @@ function updateBars(s, values) {
       if (w>s.frame[2]+1 || h>s.frame[3]+1) throw Error('invalid frame');
       panel.setFrame_(frame);
       const inner = w-10, height = h-10;
-      const bothWidth = Math.max(65,Math.round(inner*0.227));
+      const bothWidth = Math.min(inner-(full?4:5)*44,Math.max(english?79:65,Math.round(inner*0.227)));
       const unit = (inner-bothWidth)/(full?4:5);
       let x=5;
       for (const {id,button,glyph,label} of items) {
@@ -137,7 +138,8 @@ function updateBars(s, values) {
         button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
         if (top) optional(button,'setSelected:',selected);
         if (glyph) {
-          const gx = id==='cancel'?(width-20)/2:(width-(id==='region'?55:71))/2;
+          const contentWidth=english?(id==='region'?79:105):(id==='region'?55:71);
+          const gx = id==='cancel'?(width-20)/2:Math.max(1,(width-contentWidth)/2);
           glyph.setFrame_(top?[gx,12,20,20]:[(width-22)/2,6,22,22]);
           label.setFrame_(top?[gx+22,0,width-2*gx-22,height]:[1,30,width-2,18]);
         } else label.setFrame_([1,0,width-2,height]);

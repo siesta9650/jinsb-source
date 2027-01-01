@@ -59,7 +59,7 @@ function presentTextController(s,t) {
     const buttons=['取消','確定'].map((name,index)=>{
       const b=cls('UIButton').buttonWithType_(1);
       b.setTag_(index);
-      b.setTitle_forState_(name,0);
+      b.setTitle_forState_(tr(name),0);
       b.setTitleColor_forState_(cls('UIColor').whiteColor(),0);
       b.setBackgroundColor_(index?cls('UIColor').colorWithRed_green_blue_alpha_(0.03,0.48,0.95,1):clear());
       b.layer().setCornerRadius_(19);
@@ -145,7 +145,7 @@ function showTextField(s,id,frame,value) {
   field.setText_(value);
   optional(field,'setEditable:',true);
   optional(field,'setSelectable:',true);
-  optional(field,'setAccessibilityLabel:','標註文字');
+  optional(field,'setAccessibilityLabel:',tr('標註文字'));
   optional(field,'setKeyboardAppearance:',1);
   optional(field,'setOverrideUserInterfaceStyle:',2);
   optional(field,'setTextContainerInset:',[9,7,9,7]);

@@ -4,7 +4,7 @@ const textInput=(()=>{
   const native=document.documentElement.dataset.input==='native';
   let session=null, pending='', retry, deadline, useTitle=false;
   function warn(message=''){
-    warning.textContent=message;warning.hidden=!message;
+    warning.textContent=tr(message);warning.hidden=!message;
   }
   function wait(op=''){
     clearTimeout(retry);clearTimeout(deadline);

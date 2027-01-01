@@ -6,6 +6,20 @@ const photoSelectors = [
 ];
 const photoReply = 'snipImage:didFinishSavingWithError:contextInfo:';
 
+// Use the local system sound. No screenshot hooks, volume changes or audio
+// session configuration are needed to play this one confirmation.
+function playSaveSound() {
+  if (!(pref('saveSound') ?? true)) return;
+  try {
+    const capturer=cls('SSScreenCapturer');
+    if (capturer && capturer.respondsToSelector_('playScreenshotSound')) {
+      capturer.playScreenshotSound();
+      return;
+    }
+    optional(optional(cls('UIDevice'),'currentDevice'),'_playSystemSound:',1108);
+  } catch (_) { log('Snip · 截圖音效不可用'); }
+}
+
 function photoCompleted(owner, orig, image, error) {
   const s = session;
   if (!s || !s.saving || (owner!==s.root && !optional(owner,'isEqual:',s.root))) return;
@@ -20,8 +34,12 @@ function photoCompleted(owner, orig, image, error) {
   }
   const message = job.action==='save' ? '已儲存到照片' :
     job.copied ? '已儲存並複製' : '已儲存，複製失敗';
+  playSaveSound();
   log('Snip · ' + message + ' ' + job.rect.slice(2).join('×'));
-  dismiss(s,()=>toast(message));
+  // Pass the verified output, not the host's callback parameter or the
+  // original input. Dismissal releases the full editor before the preview.
+  const output=job.savedImage;
+  dismiss(s,()=>showSavedPreview(output,message,job.action==='both'&&!job.copied));
 }
 
 function savePhoto(s, job, image) {
@@ -61,9 +79,9 @@ function savePhoto(s, job, image) {
       // A nonresident host may not be able to install a completion target.
       // Only offer the user the system save action, never claim it succeeded.
       log('Snip · 改由系統選單儲存，授權 ' + (status==null?'-':status));
-      const prefix = job.action==='both' ? (job.copied?'已複製，':'複製失敗，') : '';
+      const prefix = job.action==='both' ? tr(job.copied?'已複製，':'複製失敗，') : '';
       s.web.evaluateJavaScript_completionHandler_('window.savingHint('+
-        JSON.stringify(prefix+'請選「儲存影像」')+')',null);
+        JSON.stringify(prefix+tr('請選「儲存影像」'))+')',null);
       after(0.85,()=>{
         if (!stillEditing(s)) return;
         dismiss(s,()=>{
@@ -75,6 +93,7 @@ function savePhoto(s, job, image) {
 
     if (!stillEditing(s)) return;
     job.deadline = now()+20000;
+    job.savedImage = image;
     s.saving = job;
     log('Snip · 請求儲存 ' + job.rect.slice(2).join('×'));
     library.call(selector,image,s.root,photoReply,null);

@@ -8,7 +8,18 @@
   const now = () => Date.now();
   let reducedMotion = false;
   let enabled = false, session = null, poll = null, opening = false;
-  const tripleMode = () => pref('trigger') === '連按三下側邊鍵';
+  // Existing installs can retain the exact choice string from 0.4.2.
+  const tripleMode = () => ['連按三下側邊鍵','三按側鍵 / Triple-click'].includes(pref('trigger'));
+  const translations = __ENGLISH__;
+  function wantsEnglish() {
+    const language=pref('language');
+    if (language==='English') return true;
+    if (language==='繁體中文') return false;
+    const system=optional(cls('NSLocale'),'preferredLanguages');
+    return !!(system && system[0] && !/^zh(?:[-_]|$)/i.test(system[0]));
+  }
+  let english=wantsEnglish();
+  const tr=text=>english ? translations[text]??text : text;
   function locked() {
     const manager = cls('SBLockScreenManager');
     if (!manager || !manager.respondsToSelector_('sharedInstance')) return true;
@@ -17,6 +28,7 @@
   }
 __TOOLBAR__
 __PHOTOS__
+__PREVIEW__
 __INK__
 __TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
@@ -29,6 +41,8 @@ __TEXT_INPUT__
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
         'snipTool:':['v24@0:8@16',toolPressed],
         'snipFinishText:':['v24@0:8@16',finishNativeText],
+        'snipOpenPreview:':['v24@0:8@16',openPreview],
+        'snipHidePreview:':['v24@0:8@16',hidePreview],
         'userContentController:didReceiveScriptMessage:':['v32@0:8@16@24',receiveInk],
         'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
@@ -39,6 +53,7 @@ __TEXT_INPUT__
     session = null;
     if (poll) { poll(); poll = null; }
     if (!s) return;
+    s.preview=null;
     const restore = s.previousKey && optional(s.win, 'isKeyWindow');
     removeTextField(s);
     s.win.setHidden_(true);
@@ -82,8 +97,9 @@ __TEXT_INPUT__
     return s;
   }
   function toast(message) {
+    message=tr(message);
     const [, , w, h] = screen.bounds();
-    const width = Math.min(w - 24, Math.max(180, message.length*16+42));
+    const width = Math.min(w - 24, Math.max(180, message.length*(english?9:16)+42));
     const s = createWindow([(w-width)/2, h-132, width, 46], 1800);
     s.reduced = reducedMotion;
     s.win.setUserInteractionEnabled_(false);
@@ -92,6 +108,8 @@ __TEXT_INPUT__
     label.setTextAlignment_(1);
     label.setTextColor_(cls('UIColor').whiteColor());
     label.setFont_(cls('UIFont').boldSystemFontOfSize_(15));
+    label.setAdjustsFontSizeToFitWidth_(true);
+    label.setMinimumScaleFactor_(0.75);
     label.layer().setCornerRadius_(22);
     label.setClipsToBounds_(true);
     label.setBackgroundColor_(black());
@@ -113,6 +131,7 @@ __TEXT_INPUT__
   }
   function edit(input) {
     close();
+    english=wantsEnglish();
     if (!enabled || locked()) return;
     if (!input) { fail('無法取得畫面'); return; }
     const frame = screen.bounds();
@@ -155,6 +174,8 @@ __TEXT_INPUT__
     view.addSubview_(web);
     s.bars = makeBars(s);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
+      .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
+      .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
       .replace('__INPUT__',cls('UITextView')?'native':'web')
       .replace('__TOOLS__',s.bars?'native':'web'), null);
   }
@@ -373,7 +394,8 @@ __TEXT_INPUT__
     optional(request,'setPreferBackgroundProcessing:',true);
     const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
     if (Array.isArray(supported)) {
-      const langs = ['zh-Hant','zh-Hans','en-US','ja-JP'].filter(lang => supported.includes(lang));
+      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
+      const langs = order.filter(lang => supported.includes(lang));
       if (langs.length) optional(request,'setRecognitionLanguages:',langs);
     }
     optional(request,'setAutomaticallyDetectsLanguage:',true);
@@ -390,7 +412,7 @@ __TEXT_INPUT__
   function resume(s, message) {
     if (session !== s || s.leaving) return;
     s.busy = false;
-    s.web.evaluateJavaScript_completionHandler_('window.resumeEditor('+JSON.stringify(message)+')',null);
+    s.web.evaluateJavaScript_completionHandler_('window.resumeEditor('+JSON.stringify(tr(message))+')',null);
   }
   function stillEditing(s) {
     if (session !== s || s.leaving) return false;
@@ -450,6 +472,7 @@ __TEXT_INPUT__
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
+      if (s.preview) { maintainPreview(s); return; }
       if (s.share) {
         if (s.root.presentedViewController()) {
           if (!s.didPresent) log('Snip · 已開啟儲存選單');
@@ -558,6 +581,7 @@ __TEXT_INPUT__
     } finally { opening = false; }
   }
   function pressed(button, orig) {
+    if (session?.preview) close();
     if (!enabled || tripleMode() || locked()) return orig();
     openEditor();
   }
@@ -634,6 +658,7 @@ __TEXT_INPUT__
   }
   function reportMode() {
     if (!enabled) return;
+    if (!session) english=wantsEnglish();
     const three=tripleMode();
     if (three && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
       optional(optional(cls('NSBundle'),'bundleWithPath:',

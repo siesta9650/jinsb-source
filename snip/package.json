@@ -1,20 +1,28 @@
 {
   "id": "com.ting.snip",
-  "name": "框選截圖 · Snip",
-  "version": "0.4.2",
+  "name": "Screen Snip",
+  "version": "0.4.3",
   "author": "ting",
   "section": "Utilities",
-  "description": "按截圖鍵或連按三下側邊鍵定格畫面。可框選、標註、加馬賽克，再儲存、複製、分享或辨識文字。",
+  "description": "框選或全螢幕截圖，支援畫筆、形狀、文字、馬賽克和 OCR。可儲存、複製或分享，存入照片後點左下角縮圖繼續編輯。\nCapture part of your screen or the whole display. Draw, add shapes and text, pixelate details, or copy text with OCR. Save, copy, or share your screenshot. Tap the thumbnail after saving to keep editing in iOS.",
   "prefs": [
     {
       "kind": "choice",
-      "key": "trigger",
-      "title": "觸發方式",
-      "default": "取代原生截圖",
-      "options": ["取代原生截圖", "連按三下側邊鍵"]
+      "key": "language",
+      "title": "語言 / Language",
+      "default": "自動 / Auto",
+      "options": ["自動 / Auto", "繁體中文", "English"]
     },
-    { "kind": "note", "key": "how", "title": "三按模式保留原生截圖。解鎖後，Snip 會接手側邊鍵三按，取代輔助使用快速鍵或啟動引導使用模式的動作。若已在引導使用模式中，仍可三按退出。" },
-    { "kind": "note", "key": "markup", "title": "拖曳框選或點「全螢幕」後可標註，點「完成」再選輸出方式。點 × 或鎖屏取消。" },
-    { "kind": "note", "key": "save", "title": "只有「儲存」和「儲存並複製」會加入照片。分享、OCR 和複製不會自動存圖。" }
+    {
+      "kind": "choice",
+      "key": "trigger",
+      "title": "觸發 / Trigger",
+      "default": "截圖鍵 / Screenshot",
+      "options": ["截圖鍵 / Screenshot", "三按側鍵 / Triple-click"]
+    },
+    { "kind": "switch", "key": "saveSound", "title": "截圖音效 / Screenshot sound", "default": true },
+    { "kind": "note", "key": "save", "title": "Snip 成功存入「照片」才播放音效。單獨複製、分享及 OCR 不播放。原生截圖設定不變。\nSnip plays a sound only after saving to Photos. Copy, Share, and OCR are silent. iOS screenshot settings stay unchanged." },
+    { "kind": "note", "key": "how", "title": "截圖鍵模式取代原生截圖。三按模式保留原生截圖，解鎖後接手側邊鍵快速鍵。引導使用模式中仍可三按退出。\nScreenshot replaces the iOS capture action. Triple-click keeps it and takes over the side button shortcut while unlocked. You can still triple-click to exit Guided Access." },
+    { "kind": "note", "key": "markup", "title": "儲存後點左下角縮圖，以 iOS 截圖工具編輯。向左滑動縮圖即可收起。\nAfter saving, tap the thumbnail at the bottom left to edit in iOS. Swipe left to dismiss it." }
   ]
 }
