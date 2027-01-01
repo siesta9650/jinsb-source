@@ -1,11 +1,10 @@
-// Test the exact feed as an independent script, with mocked UIKit and timers.
-const fs = require('node:fs');
+// Test the published package as an independent script, with mocked UIKit and timers.
 const vm = require('node:vm');
-const path = require('node:path');
 const assert = require('node:assert/strict');
-const pkg = require('./build.cjs')();
-const feed = JSON.parse(fs.readFileSync(path.join(__dirname,'../source.json'), 'utf8'));
-assert.deepEqual(feed.packages.find(x=>x.id===pkg.id),pkg);
+const feed = require('../source.json');
+const entry = feed.packages.find(p => p.id === 'com.ting.live2dpet');
+const pkg = require('../' + entry.file);
+assert.deepEqual(pkg, require('./build.cjs')());
 assert.equal(pkg.id, 'com.ting.live2dpet');
 assert.equal(feed.description.split(pkg.name).length, 2);
 assert.equal(new Set(feed.packages.map(x=>x.id)).size, feed.packages.length);

@@ -42,20 +42,12 @@ async function compileGif() {
 }
 
 async function build() {
-  const file = at('../source.json');
-  const feed = JSON.parse(fs.readFileSync(file, 'utf8'));
   const pkg = JSON.parse(fs.readFileSync(at('package.json'), 'utf8'));
   const code = fs.readFileSync(at('tweak.js'), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(code.split('__MYGO_CLIP__').length, 2);
   const clip = await compileGif();
   pkg.script = code.replace('__MYGO_CLIP__', JSON.stringify(clip));
-  new (require('node:vm').Script)(pkg.script);
-  const i = feed.packages.findIndex(p => p.id === pkg.id);
-  if (i === -1) feed.packages.push(pkg);
-  else feed.packages[i] = pkg;
-  const json = JSON.stringify(feed, null, 1);
-  fs.writeFileSync(file, json, 'utf8');
-  console.log({ frames: clip.order.length, images: clip.png.length, time: clip.seconds,
-    feedBytes: Buffer.byteLength(json), packages: feed.packages.map(p => p.id) });
+  require('../source.cjs')(pkg);
+  console.log({ frames: clip.order.length, images: clip.png.length, time: clip.seconds });
 }
 build().catch(e => { console.error(e); process.exitCode = 1; });
