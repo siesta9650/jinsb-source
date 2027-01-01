@@ -121,6 +121,11 @@ function test(){
   assert(picker.loads[0].includes('"picker":true'));
   assert(picker.loads[0].includes('"pendingZip":false'));
   assert(picker.loads[0].includes('"custom":false'));
+  assert(picker.loads[0].includes('"duoSpacing":62'));
+  for(const [input,output] of [[35,35],[71,71],[100,100],[12,35],[120,100]]){
+    picker.prefs.duoSpacing=input;picker.apply();
+    assert(picker.activity.findLast(q=>q.includes('petTune')).includes('"duoSpacing":'+output+','));
+  }
   picker.prefs.duoScript='自訂劇本';picker.apply();
   assert(picker.activity.some(q=>q.includes('"custom":true')));
   assert.equal(picker.loads.length,1);

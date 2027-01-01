@@ -71,6 +71,7 @@
     return {file,soyo,slot:slot>(soyo?14:15)?1:slot,watch:true,
             guest:preload?{file:soyo?'anon.zip':'soyo.zip',slot:guestSlot>(soyo?15:14)?1:guestSlot}:null,
             chance:bounded('duoChance',30,0,100),
+            duoSpacing:bounded('duoSpacing',62,35,100),
             custom:pref('duoScript')==='自訂劇本',
             fps:bounded('fps',20,10,30),zoom:bounded('zoom',100,60,240),
             focus:bounded('focus',25,0,100),volume:bounded('volume',60,0,100),
@@ -257,10 +258,10 @@
       }
       if (Date.now() < pendingUntil) return;
       const settings=target();
-      const {fps,zoom,focus,volume,chance,custom,...source} = settings;
+      const {fps,zoom,focus,volume,chance,duoSpacing,custom,...source} = settings;
       const key = JSON.stringify(source);
       const {frame,stage,space}=position(host,!!settings.guest);
-      const tuning = JSON.stringify({fps,zoom,focus,volume,chance,custom,space});
+      const tuning = JSON.stringify({fps,zoom,focus,volume,chance,duoSpacing,custom,space});
       const changed = contentKey !== key;
       if(changed) pendingGuest=null;
       const geometry=frame.concat(stage).join('/');

@@ -6,7 +6,9 @@ Add this URL in jinsb Sources:
 
 https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
-## Live2D 透明桌寵 · 0.4.1 實驗版
+## Live2D 透明桌寵 · 0.4.2 實驗版
+
+0.4.2 新增「雙人對話人物間距 %」。向左拉近，向右拉遠。35% 至 100% 每次可調 1%，預設 62% 沿用 0.4.1 的間距。百分比以主角顯示區寬度為基準。主角保留單人時的位置和大小，只有來訪者滑動。較小的數值可能讓兩人肩膀重疊。調整間距不用重新載入模型。
 
 0.4.1 將雙人對話的站位中心間距縮短 38%，姓名牌跟著人物向中央移動。單人位置、模型大小與共用對話框寬度維持原樣。
 
@@ -22,7 +24,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 逐字對話框疊在角色腹部，跟著「寬度」一起縮放，長句自動收小字級和留白。說話時維持畫布大小，語音及文字都結束後再淡出。再次點按可切換台詞。
 
-更新後關閉再開啟桌寵，確認 Log 出現 `Live2D Pet: 0.4.1 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
+更新後關閉再開啟桌寵，確認 Log 出現 `Live2D Pet: 0.4.2 · ready`，再回到主畫面。角色選單預設為「千早愛音」。
 
 ### jinsb 2.4.0 的兩種載入方式
 
@@ -55,7 +57,7 @@ https://raw.githubusercontent.com/siesta9650/jinsb-source/main/source.json
 
 [自訂劇本](pet/custom.json) 為非官方創作，內含日文台詞、繁中字幕與動作。174 段日語語音由 GPT-SoVITS 預先合成，播放時從 [GitHub](pet/voices/v040) 逐句讀取，需要網路。手機不需安裝語音模型。角色暱稱統一寫作 soyorin。
 
-來訪者站在空間較大的一側，滑動距離為站位寬度的 16%，最多 28 點。必要時主角會讓位，兩人等比例縮小。台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者淡出，主角回到原位。進出場共用固定大小的畫布，觸控範圍維持在主角原本的位置。
+來訪者站在空間較大的一側，滑動距離為站位寬度的 16%，最多 28 點。空間不足時會限制最大間距，必要時只縮小來訪者。對話框盡量置於兩人中間，姓名牌跟隨說話者。台詞依序播放，不會連續抽到同一篇。對話中連點不會打斷，語音載入失敗時保留字幕。結束後來訪者淡出滑離。進出場共用固定大小的畫布，觸控範圍維持在主角原本的位置。
 
 六篇演出後故事沿用台詞庫裡的字幕與語音連結。[愛音 & 爽世 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10129/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10130/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10131/) ／ [爽世 & 愛音 1](https://haneoka.org/intl/zh-TW/stories/afterlive_10152/) · [2](https://haneoka.org/intl/zh-TW/stories/afterlive_10153/) · [3](https://haneoka.org/intl/zh-TW/stories/afterlive_10154/)
 

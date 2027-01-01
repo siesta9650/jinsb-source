@@ -221,6 +221,7 @@ const simulate=require('./test.cjs');
           expression(group){face.currentExpression=face.active=group},update(){}},w:140,h:187,fade:{alpha:0}};
       };
       homeActor=actor();avatar=homeActor.model;
+      resizeModel=layoutActors;
       visitor=actor();visitor.model.visible=false;
       options.watch=false;options.chance=0;
       window.urls=[];
@@ -238,24 +239,33 @@ const simulate=require('./test.cjs');
       const left=i<3;
       await page.evaluate(({i,left})=>{
         options.space={width:innerWidth/2,span:innerWidth,home:left?innerWidth/2:0,fromLeft:left};
+        layoutActors();
+        window.originX=avatar.x;
         scenes.splice(0,scenes.length,available[i]);
         window.petTap();
       },{i,left});
       assert.equal(await page.title(),'Pet:duo');
       const early=await page.evaluate(()=>{
         updateScene(100);
-        const offset=visitor.model.x-(options.space.fromLeft ? .19 : .81)*innerWidth/2;
+        if(avatar.x!==originX)throw Error('resident moved during entry');
+        const offset=visitor.model.x-(options.space.fromLeft ? .38 : .62)*innerWidth/2;
         return {offset,opacity:visitor.fade.alpha,visible:visitor.model.visible};
       });
       assert(early.visible && early.opacity>0 && early.opacity<.5);
       assert(Math.abs(early.offset)<24 && (left?early.offset<0:early.offset>0));
       await page.evaluate(()=>updateScene(500));
-      const spacing=await page.evaluate(()=>({
-        gap:(homeActor.model.x-visitor.model.x)/scene.box.w,
-        center:(homeActor.model.x+visitor.model.x+scene.box.w)/2
-      }));
-      assert(Math.abs(spacing.gap-(left ? .62 : -.62))<.001);
-      assert(Math.abs(spacing.center-page.viewportSize().width/2)<.01);
+      for(const percent of [62,35,78,100,62]){
+        const spacing=await page.evaluate(duoSpacing=>{
+          const line=current;
+          window.petTune({duoSpacing});
+          const rect=bubble.getBoundingClientRect();
+          return {gap:(avatar.x-visitor.model.x)/options.space.width,
+            fixed:avatar.x===originX && current===line,
+            fits:rect.left>=-1 && rect.right<=innerWidth+1 && speaker.offsetHeight===21};
+        },percent);
+        assert(Math.abs(spacing.gap-(left?1:-1)*percent/100)<.001);
+        assert(spacing.fixed && spacing.fits);
+      }
       await tick(4500);
       const name=()=>page.locator('#speaker').textContent();
       const box=()=>page.locator('#bubble').boundingBox();
@@ -272,7 +282,7 @@ const simulate=require('./test.cjs');
       await tick(5000);
       assert(await page.evaluate(()=>scene.phase==='exit' && !current && visitor.fade.alpha===1));
       await page.evaluate(()=>updateScene(180));
-      assert(await page.evaluate(()=>visitor.fade.alpha===.5 && visitor.model.visible));
+      assert(await page.evaluate(()=>visitor.fade.alpha===.5 && visitor.model.visible && avatar.x===originX));
       await page.evaluate(()=>updateScene(500));
       assert(await page.evaluate(()=>!scene && bubble.hidden && !visitor.model.visible && visitor.fade.alpha===0));
       assert(await page.evaluate(()=>[homeActor,visitor].every(a=>{

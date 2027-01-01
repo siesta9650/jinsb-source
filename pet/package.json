@@ -1,7 +1,7 @@
 {
   "id": "com.ting.live2dpet",
   "name": "Live2D 透明桌寵",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "author": "ting",
   "section": "Home Screen",
   "description": "將 anon.zip、soyo.zip 放在 jinsb/live2d。常駐模式請點主畫面的選檔按鈕。預載另一位後，可選官方劇本或 41 篇自訂 AI 語音短劇。",
@@ -76,6 +76,15 @@
       "max": 100,
       "step": 5,
       "default": 30
+    },
+    {
+      "key": "duoSpacing",
+      "kind": "slider",
+      "title": "雙人對話人物間距 %",
+      "min": 35,
+      "max": 100,
+      "step": 1,
+      "default": 62
     },
     {
       "key": "size",
