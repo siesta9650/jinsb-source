@@ -53,9 +53,9 @@
    "version": "0.6.9",
    "author": "ting",
    "section": "Utilities",
-   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share.",
+   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1.",
    "file": "packages/com.ting.snip-0.6.9.json",
-   "sha256": "4bad55cdca075f4e7d197273d9bceea1ea499aa54bffc68f0a6e844807f940a2",
+   "sha256": "2a51e81e8159b80d201c3f8ccc47e9b0c84b17924b48bfc9373e7db829181047",
    "icon": "icons/com.ting.snip.png"
   }
  ]
