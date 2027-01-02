@@ -23,7 +23,6 @@ function compile() {
     .replace('__NATIVE_EDIT__', () => read('native-edit.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_APP__', () => read('scroll-app.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL__', () => read('scroll.js').trim().replace(/^/gm,'  '))
-    .replace('__AUTO_SCROLL__', () => read('auto-scroll.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_HTML__', () => JSON.stringify(scroll))
     .replace('__TOOLBAR__', () => read('toolbar.js').trim().replace(/^/gm,'  '))
     .replace('__PHOTOS__', () => read('photos.js').trim().replace(/^/gm,'  '))

@@ -32,7 +32,6 @@ __PREVIEW__
 __NATIVE_EDIT__
 __SCROLL_APP__
 __SCROLL__
-__AUTO_SCROLL__
 __INK__
 __TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
@@ -62,7 +61,6 @@ __TEXT_INPUT__
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
-      cancelAuto(s.roll);
       s.roll.pending=null;
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;
@@ -493,11 +491,7 @@ __TEXT_INPUT__
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
-      if (s.roll) {
-        checkScroll(s);
-        if (session===s && s.roll?.auto) tickAuto(s);
-        return;
-      }
+      if (s.roll) { checkScroll(s);return; }
       if (s.handoff) { checkHandoff(s); return; }
       if (s.markup) { checkMarkup(s); return; }
       if (s.preview) { maintainPreview(s); return; }

@@ -18,26 +18,16 @@ button:disabled{opacity:.38}
 button[hidden]{display:none}
 button:active{opacity:.75;transform:scale(.95)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#add{flex:1.04}
-#add svg,#auto svg{width:16px;height:16px;stroke-width:2.5}
-#auto{flex:1.25;background:#097aff;box-shadow:inset 0 1px #ffffff4d}
-#auto[aria-pressed=true]{background:#cf3944}
-#auto[aria-pressed=true] svg{display:none}
-#auto[aria-pressed=true]::before{content:"";width:11px;height:11px;background:currentColor;border-radius:3px}
-.running output{color:#c2e9ff}
-.manual #add{background:#097aff;box-shadow:inset 0 1px #ffffff4d}
-.manual #auto{background:#ffffff13;box-shadow:none}
+#add{flex:1.4;gap:6px;background:#097aff;box-shadow:inset 0 1px #ffffff4d}
+#add svg{width:17px;height:17px;stroke-width:2.5}
 #done{flex:1;background:#ffffff27}
-@media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}#add svg,#auto svg{display:none}nav{gap:4px}}
-.position #add,.position #auto{flex:1;gap:6px}
-.position #add svg,.position #auto svg{display:block}
+@media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}nav{gap:4px}}
 </style>
 <main><header><strong></strong><output aria-live="polite"></output></header>
 <nav>
 <button id="cancel"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
 <button id="add"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg><span></span></button>
-<button id="auto"><svg viewBox="0 0 24 24"><path d="m5 5 7 7 7-7M5 12l7 7 7-7"/></svg><span></span></button>
 <button id="done"></button>
 </nav></main>
 <script>
@@ -48,13 +38,7 @@ const $=s=>document.querySelector(s);
 const words={
   position:['捲到想開始的位置','Scroll to your starting point'],
   starting:['正在擷取第一張…','Capturing first shot…'],
-  ready:['點自動，或往下捲再接圖','Tap Auto or scroll and Add'],
-  moving:['自動捲動中…','Auto-scrolling…'],
-  follow:['請往下捲，停穩後自動接圖','Scroll, then pause to join'],
-  stopped:['已停止，可接圖或完成','Stopped. Add or finish'],
-  end:['畫面沒動，已停止','No change. Stopped'],
-  idle:['已暫停，可再點自動','Paused. Tap Auto'],
-  manual:['手動模式，捲動後點「接圖」','Manual. Scroll and tap Add'],
+  ready:['往下捲半頁，停穩後點接圖','Scroll halfway. Tap Add'],
   busy:['正在比對重疊處…','Matching…'],
   same:['畫面沒動，再往下捲','No change. Scroll further'],
   overlap:['重疊太少，往回捲一些','Scroll back a little'],
@@ -65,37 +49,29 @@ const words={
   denied:['目前無法截圖','Capture unavailable'],
   finish:['正在拼接長截圖…','Stitching…']
 };
-let seq=0,running=false,active=0,blocked=false,lastProbe=null;
+let seq=0,active=0,blocked=false;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
 $('#done').textContent=en?'Done':'完成';
 $('#cancel').setAttribute('aria-label',en?'Cancel':'取消');
 $('#undo').setAttribute('aria-label',en?'Undo last page':'移除上一段');
-window.scrollState=(n,height,key,limit=false,auto=false)=>{
-  if(blocked&&auto)return;
+window.scrollState=(n,height,key,limit=false)=>{
   const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
-  running=auto;blocked=false;lastProbe=null;
+  blocked=false;
   $('strong').textContent=initial?(en?'Start point':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
   $('output').textContent=words[key][+en];
-  $('main').classList.toggle('position',initial);
   $('#undo').hidden=$('#done').hidden=initial;
-  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','manual'].includes(key));
-  $('main').classList.toggle('running',running);
-  $('main').classList.toggle('manual',key==='manual');
-  $('#add span').textContent=initial?(en?'Manual':'手動開始'):(en?'Add':'接圖');
-  $('#auto span').textContent=initial?(en?'Auto start':'自動開始'):running?(en?'Stop':'停止'):(en?'Auto':'自動');
-  $('#auto').setAttribute('aria-pressed',String(running));
-  $('#auto').disabled=!running&&(busy||limit);
-  $('#undo').disabled=running||busy||n<=1;
-  $('#done').disabled=initial||(busy&&!running);
-  $('#add').disabled=running||busy||limit;
+  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied'].includes(key));
+  $('#add span').textContent=initial?(en?'Start':'開始'):(en?'Add':'接圖');
+  $('#undo').disabled=busy||n<=1;
+  $('#done').disabled=initial||busy;
+  $('#add').disabled=busy||limit;
 };
 for(const button of document.querySelectorAll('button')){
   button.onclick=()=>{
     if(button.disabled)return;
-    const op=button.id==='auto'&&running?'stop':button.id;
-    if(['stop','done','cancel'].includes(op)){blocked=true;window.clearJob()}
+    if(button.id==='done'||button.id==='cancel'){blocked=true;window.clearJob()}
     for(const b of document.querySelectorAll('button:not(#cancel)'))b.disabled=true;
-    send(op);
+    send(button.id);
   };
 }
 async function rows(src,height){
@@ -113,39 +89,17 @@ async function rows(src,height){
   canvas.width=canvas.height=1;
   return gray;
 }
-function changed(a,b,h,bottom){
-  let count=0,total=0;
-  for(let y=Math.floor(h*.16);y<bottom;y+=3){
-    for(let i=y*64+3;i<y*64+61;i++){
-      if(Math.abs(a[i]-b[i])>9)count++;
-      total++;
-    }
-  }
-  return count>total*.012;
-}
-window.observeScroll=async(id,h,bottom,base,live)=>{
-  if(blocked||!running)return;
-  active=id;
-  try{
-    const [a,b]=await Promise.all([rows(base,h),rows(live,h)]);
-    if(active!==id)return;
-    const moved=changed(a,b,h,bottom);
-    const stable=moved&&lastProbe&&!changed(lastProbe,b,h,bottom);
-    lastProbe=moved&&!stable?b:null;
-    send('watch:'+id+':'+(stable?'still':moved?'moving':'same'));
-  }catch(_){if(active===id)send('watch:'+id+':retry')}
-};
 window.comparePages=async(id,h,first,second)=>{
   if(blocked)return;
-  active=id;lastProbe=null;
+  active=id;
   try{
     const [a,b]=await Promise.all([rows(first,h),rows(second,h)]);
     const match=scrollMatch(a,b,64,h);
     if(active===id)send('join:'+id+':'+(Array.isArray(match)?match.join(','):match));
   }catch(_){if(active===id)send('join:'+id+':retry')}
 };
-window.clearJob=()=>{active=0;lastProbe=null};
+window.clearJob=()=>{active=0};
 window.scrollState(0,0,'position');
-$('#auto').disabled=$('#add').disabled=true;
+$('#add').disabled=true;
 send('ready');
 </script></html>

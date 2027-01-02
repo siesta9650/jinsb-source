@@ -1,5 +1,5 @@
 // Only clean captures taken with this non-key window hidden enter the stitch.
-// Auto mode also uses temporary in-memory probes to detect a pause in scrolling.
+// Each press of Start or Add requests one capture.
 const scrollHTML=__SCROLL_HTML__;
 const scrollBytes=32*1024*1024;
 function scrollFrame(frame) {
@@ -22,7 +22,7 @@ function startScroll(editorSession) {
       if (store) config.setWebsiteDataStore_(store.nonPersistentDataStore());
       const web=cls('WKWebView').alloc().initWithFrame_configuration_([0,0,frame[2],frame[3]],config);
       // The screenshot used by the frozen editor is never a scroll page.
-      // Let the user position the live app before choosing either start mode.
+      // Let the user position the live app before tapping Start.
       s.roll={web,app:null,screenFrame,width,height,total:0,seq:0,serial:0,
         bytes:0,started:now(),pages:[],maxHeight:Math.min(15500,Math.floor(15000000/width))};
       web.setOpaque_(false);
@@ -55,18 +55,16 @@ function scrollState(s,key) {
   const r=s.roll;
   const maxed=scrollLimit(r);
   if (key==='ready' && maxed) key='limit';
-  if (key==='ready' && !r.app) key='manual';
   if (!['busy','starting','finish'].includes(key)) r.pending=null;
   if (!r.pages.length && !r.pending) r.app=null;
-  if (r.auto && !['busy','moving','follow'].includes(key)) cancelAuto(r);
   r.web.evaluateJavaScript_completionHandler_('window.scrollState('+
-    [r.pages.length,r.total,JSON.stringify(key),maxed,!!r.auto].join(',')+')',null);
+    [r.pages.length,r.total,JSON.stringify(key),maxed].join(',')+')',null);
 }
-function scrollPNG(image,width,height,decoded=null) {
+function scrollPNG(image,width,height) {
   let data=null;
-  try { data=drawBitmap(decoded||{bitmap:image},[0,0,width,height],width,height,1,null,true); } catch (_) {}
+  try { data=drawBitmap({bitmap:image},[0,0,width,height],width,height,1,null,true); } catch (_) {}
   if (!data) {
-    const ci=decoded?.source||imageSource(image,true)?.source;
+    const ci=imageSource(image,true)?.source;
     if (!ci) throw Error();
     const [x,y,w,h]=ci.extent(),kx=width/w,ky=height/h;
     const layer=ci.imageByApplyingTransform_([kx,0,0,ky,-x*kx,-y*ky]);
@@ -78,21 +76,21 @@ function scrollPNG(image,width,height,decoded=null) {
   if (!data || !data.length()) throw Error();
   return data;
 }
-function scrollProbe(page,height,decoded=null) {
+function scrollProbe(page,height) {
   if (page.probe) return page.probe;
-  const data=scrollPNG(page.image,64,height,decoded);
+  const data=scrollPNG(page.image,64,height);
   if (data.length()>2*1024*1024) throw Error();
   const probe=data.base64EncodedStringWithOptions_(0);
   if (!probe) throw Error();
   return page.probe=probe;
 }
-function nextPage(s,autoStart=false) {
+function nextPage(s) {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
   const first=!r.pages.length;
   const requested=now();
   if (first) {
-    log('Snip · 長截圖開始 '+(autoStart?'自動':'手動'));
+    log('Snip · 長截圖開始');
     r.app=scrollApp();
   }
   const id=first?0:++r.serial;
@@ -106,7 +104,7 @@ function nextPage(s,autoStart=false) {
     let image;
     try {
       // Only the clean capture belongs in the hidden interval. In particular,
-      // restore the controls before any scroll target search or PNG work.
+      // restore the controls before encoding or comparing the images.
       try {
         if (now()>pending.deadline) { scrollState(s,'retry');return; }
         if (!currentScroll(s)) return;
@@ -124,8 +122,7 @@ function nextPage(s,autoStart=false) {
         r.pending=null;
         log('Snip · 已擷取長截圖起點 '+size.join('×')+' · 前景 '+Number(!!r.app)+
           ' · 準備 '+(hiddenAt-requested)+' ms · 工具列恢復 '+(now()-hiddenAt)+' ms');
-        if (autoStart) startAuto(s,true);
-        else scrollState(s,'ready');
+        scrollState(s,'ready');
         return;
       }
       const previous=r.pages[r.pages.length-1];
@@ -146,7 +143,6 @@ function appendPage(s,id,result) {
   if (!pending || pending.id!==id || !pending.page) return;
   if (['same','ambiguous','overlap','retry'].includes(result)) {
     log('Snip · 接圖保留原進度 '+result);
-    if (r.auto && result==='same') { autoUnchanged(s);return; }
     scrollState(s,result);return;
   }
   const [delta,cut]=result.split(',').map(Number);
@@ -168,8 +164,7 @@ function appendPage(s,id,result) {
     r.pages.push({...pending.page,delta,cut});
     r.total+=delta;
     log('Snip · 接圖 '+r.pages.length+' 張 +'+delta+' px → '+r.total);
-    if (r.auto && !scrollLimit(r)) continueAuto(s,delta);
-    else scrollState(s,'ready');
+    scrollState(s,'ready');
   } catch (_) { scrollState(s,'retry'); }
 }
 function undoPage(s) {
@@ -237,7 +232,7 @@ function checkScroll(s) {
     scrollState(s,'retry');
   }
   const title=r.web.title()||'';
-  const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|auto|stop|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry)|watch:(\d+):(same|moving|still|retry))$/.exec(title);
+  const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry))$/.exec(title);
   if (!cmd || +cmd[1]<=r.seq) return;
   r.seq=+cmd[1];
   const op=cmd[2];
@@ -246,17 +241,9 @@ function checkScroll(s) {
   if (op==='ready' && !r.ready) { r.ready=true;scrollState(s,'position');return; }
   if (!r.ready) return;
   if (cmd[3]) { appendPage(s,+cmd[3],cmd[4]);return; }
-  if (cmd[5]) { watchedPage(s,+cmd[5],cmd[6]);return; }
-  if (r.auto && (op==='stop' || op==='done')) {
-    if (!stopAuto(s,op==='done'?null:'stopped')) return;
-  }
-  if (r.pending || r.auto) return;
-  if (!r.pages.length) {
-    if (op==='add' || op==='auto') nextPage(s,op==='auto');
-    return;
-  }
-  if (op==='auto') startAuto(s);
-  if (op==='add') nextPage(s);
+  if (r.pending) return;
+  if (op==='add') { nextPage(s);return; }
+  if (!r.pages.length) return;
   if (op==='undo') undoPage(s);
   if (op==='done') finishScroll(s);
 }

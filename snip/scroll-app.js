@@ -1,5 +1,4 @@
-// Keep the picker, manual captures, and review independent of the automatic
-// scroll machinery. Use the existing SpringBoard foreground property only.
+// Use the existing SpringBoard foreground property to detect app changes.
 // Starting a display monitor or asking the system-wide accessibility service
 // for a hit test here can block the host before it restores the toolbar.
 const springID='com.apple.springboard';

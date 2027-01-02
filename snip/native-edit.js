@@ -53,8 +53,15 @@ function presentSavedImage(h) {
 }
 // Give iOS the *saved* pixels once, at save time. Its own preview and its
 // editor belong to the same presentation. A tap never starts a second one.
-function previewAfterSave(image,message,copyFailed) {
+function previewAfterSave(image,message,copyFailed,isLong=false) {
   if (!enabled || locked()) return;
+  // A visible system screenshot window can still contain a blank surface
+  // for a stitched image. Keep both the thumbnail and tap on the UIImage path.
+  if (isLong) {
+    log('Snip · 長截圖使用成品縮圖');
+    showSavedPreview(image,message,copyFailed,null,true);
+    return;
+  }
   const h={image,message,copyFailed};
   try {
     const win=screenshotWindow(h);
@@ -89,7 +96,16 @@ function checkHandoff(s) {
 
 // MarkupUI is the iOS annotation controller. Keep the image in memory and
 // offer the rendered result only through an explicit system share action.
-function openMarkup(image) {
+function markupUnavailable(longImage) {
+  if (!enabled || locked()) { close();return; }
+  if (longImage) {
+    // The user has already saved this bitmap. Reopen the long-image review
+    // without a new capture, Photos read or automatic save.
+    try { edit(longImage,true);return; } catch (_) {}
+  }
+  fail('已儲存，無法開啟系統編輯器');
+}
+function openMarkup(image,isLong=false) {
   if (!enabled || locked()) return;
   let stage='framework';
   try {
@@ -119,7 +135,8 @@ function openMarkup(image) {
     nav.setRightBarButtonItem_(share);
     stage='window';
     const s=createWindow(screen.bounds(),Infinity,'markup');
-    s.markup={controller,target,cancel,share,nav,scale:image.scale(),deadline:now()+3000};
+    s.markup={controller,target,cancel,share,nav,scale:image.scale(),deadline:now()+3000,
+      longImage:isLong?image:null};
     s.root=root;
     s.win.setWindowLevel_(0);
     s.win.setRootViewController_(root);
@@ -127,7 +144,7 @@ function openMarkup(image) {
     log('Snip · 開啟 iOS 標示');
   } catch (_) {
     log('Snip · 標示無法開啟 '+stage);
-    fail('已儲存，無法開啟系統編輯器');
+    markupUnavailable(isLong?image:null);
   }
 }
 function checkMarkup(s) {
@@ -146,7 +163,7 @@ function checkMarkup(s) {
     log('Snip · iOS 標示已顯示');
   } else if (now()>=m.deadline) {
     log('Snip · 標示載入逾時');
-    fail('已儲存，無法開啟系統編輯器');
+    markupUnavailable(m.longImage);
   }
 }
 function markupAction(owner,item,key) {

@@ -21,7 +21,11 @@ function start(options={},install){
   let host;
   const s=simulate({renderer:'ok',material:'glass',presentation:'direct',
     preview:target=>'png'+target.size.join('x'),
-    onDraw:([x,y],size,out,src)=>{
+    onDraw:([x,y,w,h],size,out,src)=>{
+      if(src?.rows && !x && !y && h===size[1] && w===size[0] && h<src.rows.length){
+        out.rows=Array.from({length:h},(_,i)=>src.rows[Math.floor((i+.5)*src.rows.length/h)]);
+        return;
+      }
       out.rows=src?.rows?src.rows.slice(-y,size[1]-y):Array.from({length:height},(_,i)=>
         i<172?'header':i>=height-150?'footer':host.offset+i);
     },
@@ -50,7 +54,7 @@ function start(options={},install){
   assert(s.windowFrame[2]<=356 && s.windowFrame[3]===96);
   assert(s.gesture('HomeGesture'));
   let seq=0,id=0;
-  s.command=(op,ms=op==='auto'?450:100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
+  s.command=(op,ms=100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
   s.command('ready');
   assert.match(s.returns.at(-1),/scrollState\(0,0,"position"/);
   s.first=()=>{
@@ -67,7 +71,7 @@ function start(options={},install){
   };
   return s;
 }
-if(require.main!==module){module.exports={start,drive,until};return}
+if(require.main!==module){module.exports={start};return}
 {
   const s=start();
   s.offset=1847;s.tick(16000);
@@ -82,7 +86,7 @@ if(require.main!==module){module.exports={start,drive,until};return}
 }
 for(const event of ['cancel','lock','denied','turn','disable']){
   const s=start();
-  s.command('auto',60);
+  s.command('add',60);
   if(event==='cancel')s.command('cancel',60);
   if(event==='lock')s.lockComplete();
   if(event==='denied')s.permitted=false;
@@ -114,9 +118,9 @@ for(const action of ['save','both','copy','share','ocr']){
   if(action==='ocr'){assert.equal(s.strings.length,1);assert(!img)}
   else assert.deepEqual(img.data.rows,rows);
   const save=action==='save'||action==='both';
-  assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,Number(save));
+  assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,0);assert.equal(!!s.thumbnail,save);
   assert.equal(s.sounds.length,Number(save));
-  if(save)assert.equal(s.edits[0],img);
+  if(save)assert.notEqual(s.thumbnail,img);
   assert.equal(s.captures,6);
 }
 for(const event of ['cancel','lock','disable','denied','switch','turn','timeout','same','bad','budget']){
@@ -148,51 +152,9 @@ for(const event of ['cancel','lock','disable','denied','switch','turn','timeout'
 }
 console.log('PASS scroll host, every stitched row, fixed bars, undo, 5 outputs, single preview, stale requests, lock, policy, budgets and app changes');
 
-// Exercise the actual compiled auto state machine, substituting only the app
-// scroll view and the WK image matcher. A new pulse requires a validated join.
-function drive(kind='direct',source='system') {
-  return start({},(s,classes,objc)=>{
-    s.pulses=[];s.stops=[];s.step=900;
-    const app=objc({bundleId:()=>kind==='other'?'other.app':s.app});
-    const view=objc({
-      application:()=>app,
-      visibleFrame:()=>[0,90,393,650],
-      isAutoscrolling:()=>kind==='in-use'||!!s.moving,
-      canScrollInAtLeastOneDirection:()=>kind!=='static',
-      autoscrollInDirection_:direction=>{
-        s.pulses.push({direction,t:s.t});
-        if(kind==='decline')return false;
-        s.moving=true;return true;
-      },
-      pauseAutoscrolling:()=>{
-        s.stops.push(s.t);
-        s.moving=false;s.offset+=s.step;
-      }
-    });
-    if(kind==='no-stop')delete view.pauseAutoscrolling;
-    if(kind==='wrapper'){
-      const raw=objc({});
-      classes.AXUIElement=objc({scrollAncestorAtCoordinate_:()=>raw});
-      classes.AXElement=objc({elementWithUIElement_:el=>el===raw?view:null});
-    }else classes.AXUIElement=objc({scrollAncestorAtCoordinate_:point=>{
-      s.point=point;s.targetRequestedWhileVisible=s.visible;return view;
-    }});
-    const spring=classes.UIApplication.sharedApplication();
-    if(source==='bundleId')spring._accessibilityFrontMostApplication=()=>app;
-    if(source==='late'){
-      spring._accessibilityFrontMostApplication=()=>null;
-      s.exposeApp=()=>{spring._accessibilityFrontMostApplication=()=>app};
-    }
-  });
-}
-function until(s,part,ms=3900) {
-  for(let i=0;i<ms&&!s.returns.at(-1)?.includes(part);i+=50)s.tick(50);
-  assert(s.returns.at(-1)?.includes(part),part+' missing: '+s.returns.slice(-3)+' '+s.log.slice(-3));
-}
-// With no identifiable owner both start buttons used to enter a synchronous
-// chain of layout/AX calls while the toolbar was hidden. No such calls should
-// occur, even while the user is scrolling or using manual Add afterwards.
-for(const op of ['add','auto'])for(const owner of [null,'com.apple.springboard','missing']){
+// A missing foreground identifier must not prevent explicit captures or
+// cause repeated lookups, accessibility calls, or captures while idle.
+for(const owner of [null,'com.apple.springboard','missing']){
   const calls=[];
   const s=start({},(s,classes,objc)=>{
     const spring=classes.UIApplication.sharedApplication();
@@ -208,9 +170,9 @@ for(const op of ['add','auto'])for(const owner of [null,'com.apple.springboard',
     }
   });
   s.offset=413;
-  s.command(op,75);assert(!s.visible);
-  s.tick(140);assert(s.visible,op);
-  assert.match(s.returns.at(-1),/1,2556,"manual"/);
+  s.command('add',75);assert(!s.visible);
+  s.tick(140);assert(s.visible);
+  assert.match(s.returns.at(-1),/1,2556,"ready"/);
   s.tick(32000);
   assert.equal(s.captures,2);assert(s.visible);
   s.add(914);s.add(802);
@@ -236,110 +198,78 @@ for(const failure of ['lost','throw']){
   if(failure==='lost')delayed.cb();
   assert(s.visible);assert.equal(s.captures,2);
 }
-for(const source of ['bundleId','late']){
-  const s=drive('direct',source);
-  if(source==='late'){
-    s.command('auto');s.tick(1050);
-    assert.match(s.returns.at(-1),/"manual",false,false/);
-    assert.equal(s.pulses.length,0);
-    s.exposeApp();
-  }
-  s.command('auto');assert(s.moving,source+' '+s.log.slice(-4));
-  assert(s.targetRequestedWhileVisible);assert(!s.log.join('').includes(s.app));
-  assert.equal(s.captures,2);
-  s.app='another.app';s.tick(2600);
-  assert.equal(s.stops.length,1);assert(!s.visible);assert.equal(s.captures,2);
-}
 {
-  const s=drive();
-  s.command('auto',220);assert(s.visible);
-  s.command('stop');s.tick(3000);
-  assert.equal(s.pulses.length,0);assert.equal(s.captures,2);
-  assert.equal(s.targetRequestedWhileVisible,undefined);
+  const s=start();
+  for(const cmd of ['auto','watch:1:still','stop'])s.command(cmd);
+  s.tick(6000);assert.equal(s.captures,1);
+  s.first();s.offset=900;
+  s.command('auto');s.tick(32000);
+  assert.equal(s.captures,2);assert(s.visible);
+  s.command('cancel');
 }
-console.log('PASS both starts without owner, no repeated probes, visible controls, timeout recovery, late owner and app changes');
-for(const kind of ['direct','wrapper']){
-  const s=drive(kind);s.command('auto');
-  assert(s.moving,kind);
-  if(kind==='direct')assert.deepEqual(Array.from(s.point),[393*.5,852*.42]);
-  for(const [i,step] of [900,1062,0].entries()){
-    s.step=step;
-    until(s,'comparePages('+(i+1)+',');
-    assert(!s.moving);assert.equal(s.stops.length,i+1);
-    assert.equal(s.pulses[i].direction,4);
-    assert.equal(s.stops[i]-s.pulses[i].t,[650,701,641][i]);
-    s.tick(200);assert.equal(s.pulses.length,i+1);
-    s.command('join:'+(i+1)+':'+(step?step+',617':'same'));
+console.log('PASS no implicit shots, removed commands ignored, visible controls and timeout recovery');
+
+// Long saves must never request a system screenshot surface. Use the actual
+// saved bitmap for Markup even when the system presenter claims to be ready.
+for(const [action,steps] of [
+  ['save',[1093,1366,1028,1215]],
+  ['both',[1346,1314,1081,1704,1384]],
+  ['save',[1550,1529,1311,1398,1512,1530]]
+]){
+  const s=start({nativeMarkup:'nav',photoResult:'pending'});
+  s.first();for(const step of steps)s.add(step);
+  const h=height+s.offset;
+  s.command('done',350);
+  s.action(action+':0,0,'+width+','+h);
+  assert(!s.thumbnail && !s.markupImage);
+  s.photoDone();s.photoDone();s.tick(400);
+  const output=s.photos[0],small=s.thumbnail.data;
+  assert(s.visible && !s.env && !s.systemVisible);
+  assert(small.height<=504 && small.width>0 && small.height>0);
+  assert(Math.abs(small.width-width*small.height/h)<1);
+  assert.equal(small.rows[0],'header');assert.equal(small.rows.at(-1),'footer');
+  const mid=Math.floor(small.height/2);
+  assert.equal(small.rows[mid],Math.floor((mid+.5)*h/small.height));
+  if(action==='both')assert.equal(s.writes[0],output);
+  const button=s.buttons.at(-1);button.tap();button.tap();s.tick(150);
+  assert.equal(s.markupImage,output);
+  assert.equal(s.markupImage.data.height,h);assert(s.editable);
+  assert.equal(s.markupImage.data.rows[4500],4500);
+  assert.equal(s.captures,steps.length+2);assert.equal(s.reads,0);
+  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);assert.equal(s.edits.length,0);
+  s.markupClose.tap();assert(!s.visible);
+}
+for(const nativeMarkup of [null,'blank','empty']){
+  const s=start({nativeMarkup});
+  s.first();s.add(1000);s.add(1050);s.command('done',350);
+  s.action('save:0,0,1179,4606');
+  s.buttons.at(-1).tap();s.tick(3250);
+  assert(s.visible && s.html.includes('data-long="yes"'));
+  assert.equal(s.displayed,s.photos[0]);assert.equal(s.photos.length,1);
+  assert.equal(s.captures,4);assert.equal(s.sounds.length,1);
+  s.action('cancel');
+}
+for(const event of ['timeout','swipe','lock','disable','error']){
+  const s=start({nativeMarkup:'nav',photoResult:event==='error'?'error':'success'});
+  s.first();s.add(1093);s.command('done',350);
+  s.action('save:0,0,1179,3649');
+  if(event==='error'){
+    assert(!s.thumbnail&&!s.sounds.length);s.action('cancel');continue;
   }
-  assert.match(s.returns.at(-1),/3,4518,"end",false,false/);
-  s.tick(2000);assert.equal(s.captures,5);assert.equal(s.pulses.length,3);
-  assert.deepEqual(s.triggerStates,[false,false,false,false,false]);
-  s.command('done',320);assert.equal(s.displayed.data.height,4518);
-  assert(s.displayed.data.rows.every((v,y)=>v===(y<172?'header':y>=4518-150?'footer':y)));
-  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
-}
-for(const event of ['stop','cancel','lock','disable','switch','turn','denied','done']){
-  const s=drive();s.command('auto');assert(s.moving);
+  const button=s.buttons.at(-1);
+  if(event==='swipe')button.swipe.fire();
   if(event==='lock')s.lockComplete();
-  else if(event==='disable')s.enable(false);
-  else if(event==='switch')s.app='test.other';
-  else if(event==='turn')s.screen=[0,0,852,393];
-  else if(event==='denied')s.permitted=false;
-  else s.command(event);
-  s.tick(3000);
-  assert(!s.moving,event);assert.equal(s.pulses.length,1);
-  assert.equal(s.stops.length,1);assert.equal(s.captures,2);
-  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
-  if(event==='done')assert(s.html.includes('data-long="yes"'));
-  else if(event==='stop'||event==='denied')assert.match(s.returns.at(-1),/"(stopped|denied)",false,false/);
-  else assert(!s.visible,event);
-}
-for(const kind of ['other','decline','in-use','static','no-stop']){
-  const s=drive(kind);s.command('auto');
-  assert.match(s.returns.at(-1),/"follow",false,true/);
-  s.command('stop');s.tick(4000);
-  assert.equal(s.captures,2);assert.equal(s.stops.length,0);
-  assert.equal(s.pulses.length,kind==='decline'?1:0);
-}
-for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
-  const s=drive();s.command('auto');until(s,'comparePages(1,');
-  if(kind==='stop')s.command('stop');
-  else if(kind==='timeout')s.tick(6000);
-  else if(kind==='budget'){s.large=true;s.command('join:1:901,414')}
-  else s.command('join:1:'+kind);
-  s.command('join:1:901,414');s.tick(2000);
-  assert.match(s.returns.at(-1),/1,2556,"(overlap|ambiguous|retry|stopped|limit)",(false|true),false/);
-  assert.equal(s.pulses.length,1);assert.equal(s.captures,3);
+  if(event==='disable')s.enable(false);
+  s.tick(6000);button.tap();
+  assert(!s.visible&&!s.markupImage);
+  assert.equal(s.photos.length,1);assert.equal(s.captures,3);
 }
 {
-  const s=drive();s.command('auto');
-  until(s,'comparePages(1,');s.command('join:1:same');
-  assert.match(s.returns.at(-1),/"follow",false,true/);
-  s.command('done',400);s.tick(3000);assert.equal(s.captures,3);
+  const s=start({nativeMarkup:'builtIn'});
+  s.first();s.add(900);s.command('done',350);
+  s.action('both:47,239,810,2950');s.buttons.at(-1).tap();s.tick(150);
+  assert.equal(s.markupImage,s.photos[0]);assert.equal(s.markupImage,s.writes[0]);
+  assert.equal(s.markupImage.data.width,810);assert.equal(s.markupImage.data.height,2950);
+  assert.equal(s.thumbnail.data.rows[0],239+Math.floor(.5*2950/s.thumbnail.data.height));
 }
-{
-  const s=start();s.command('auto');
-  until(s,'observeScroll(1,');s.command('watch:1:same');
-  s.offset=921;
-  until(s,'observeScroll(2,');s.command('watch:2:moving');
-  until(s,'observeScroll(3,');s.command('watch:3:still');
-  until(s,'comparePages(4,');s.command('join:4:921,615');
-  assert.match(s.returns.at(-1),/2,3477,"follow",false,true/);
-  until(s,'observeScroll(5,');s.command('stop');
-  s.command('watch:5:still');s.tick(3400);
-  assert.deepEqual(s.triggerStates,[false,false,true,true,true,false,true]);
-  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
-  s.command('done',320);assert.equal(s.displayed.data.height,3477);
-}
-{
-  const s=start();s.command('auto');
-  for(let i=1;i<22;i++){s.tick(740);s.command('watch:'+i+':same')}
-  assert.match(s.returns.at(-1),/"idle",false,false/);
-  const n=s.captures;s.tick(5000);assert.equal(s.captures,n);
-}
-for(const app of [null,'com.apple.springboard']){
-  const s=start({},s=>s.app=app);
-  s.command('auto');s.tick(5000);
-  assert.match(s.returns.at(-1),/"manual",false,false/);assert.equal(s.captures,2);
-}
-console.log('PASS automatic stitching, bounded pulses, page end, follow mode, overlap failures, cancellation and foreground guards');
+console.log('PASS long thumbnails, full-resolution Markup, crop, save + copy, and long editor fallback');

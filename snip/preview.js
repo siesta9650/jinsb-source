@@ -10,7 +10,20 @@ function previewFrame(image,screenRect,insets,copyFailed) {
   const height=Math.max(48,Math.round(ih*factor)+6)+(copyFailed?26:0);
   return [left,h-bottom-height,width,height];
 }
-function showSavedPreview(image,message,copyFailed,capturer=null) {
+// Keep the full saved bitmap for the tap. Only the small UIImageView needs
+// a scaled copy, bounded by the actual thumbnail area at screen resolution.
+function longThumbnail(image,width,height) {
+  try {
+    const [iw,ih]=image.size(),scale=Number(screen.scale())||1;
+    const k=Math.min(image.scale(),width*scale/iw,height*scale/ih);
+    const w=Math.max(1,Math.round(iw*k)),h=Math.max(1,Math.round(ih*k));
+    const small=drawBitmap({bitmap:image},[0,0,w,h],w,h,1,null);
+    if (small && small.CGImage()) return small;
+    const data=scrollPNG(image,w,h);
+    return cls('UIImage').imageWithData_scale_(data,1)||image;
+  } catch (_) { return image; }
+}
+function showSavedPreview(image,message,copyFailed,capturer=null,isLong=false) {
   if (!enabled || locked()) return;
   if (!image || !EditorController || !cls('UIButton')) { toast(message); return; }
   try {
@@ -23,9 +36,10 @@ function showSavedPreview(image,message,copyFailed,capturer=null) {
     s.reduced=reducedMotion;
     const button=cls('UIButton').buttonWithType_(0);
     const target=EditorController.alloc().init();
-    const photo=cls('UIImageView').alloc().initWithFrame_([3,3,width-6,height-6-(copyFailed?26:0)]);
+    const pw=width-6,ph=height-6-(copyFailed?26:0);
+    const photo=cls('UIImageView').alloc().initWithFrame_([3,3,pw,ph]);
     photo.setContentMode_(1); // Scale to fit, including very narrow crops.
-    photo.setImage_(image);
+    photo.setImage_(isLong?longThumbnail(image,pw,ph):image);
     photo.setUserInteractionEnabled_(false);
     photo.setClipsToBounds_(true);
     photo.layer().setCornerRadius_(8);
@@ -56,7 +70,7 @@ function showSavedPreview(image,message,copyFailed,capturer=null) {
       optional(swipe,'setCancelsTouchesInView:',true);
       button.addGestureRecognizer_(swipe);
     }
-    s.preview={image,button,target,swipe,screenRect,width,capturer};
+    s.preview={image,button,target,swipe,screenRect,width,capturer,isLong};
     s.root.view().addSubview_(button);
     s.win.setHidden_(false);
     if (!s.reduced) {
@@ -98,5 +112,5 @@ function openPreview(owner,orig,button) {
   if (p.capturer && showingScreenshot(screenshotWindow(p))) { close(); return; }
   log('Snip · 本機縮圖直接開啟標示');
   close();
-  openMarkup(p.image);
+  openMarkup(p.image,p.isLong);
 }
