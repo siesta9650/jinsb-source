@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "author": "ting",
   "section": "Utilities",
   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google translations, annotate, pixelate, extract text, save, copy, or share.",
@@ -34,6 +34,13 @@
       "title": "翻譯服務 / Translator",
       "default": "Google Translate",
       "options": ["Google Translate", "Google Cloud"]
+    },
+    {
+      "kind": "choice",
+      "key": "translateSource",
+      "title": "來源語言 / Translate from",
+      "default": "自動偵測 / Auto",
+      "options": ["自動偵測 / Auto", "繁體中文", "简体中文", "English", "日本語", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "ไทย", "Tiếng Việt", "Bahasa Indonesia", "Bahasa Melayu", "العربية"]
     },
     {
       "kind": "choice",

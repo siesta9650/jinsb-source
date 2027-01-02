@@ -402,7 +402,7 @@ __TRANSLATION__
 
   // Vision receives only a materialized crop. Do not put the source or an
   // intermediate image on the pasteboard, even temporarily.
-  function recognize(image,positioned=false) {
+  function recognize(image,positioned=false,source='auto') {
     if (!cls('VNRecognizeTextRequest') || !cls('VNImageRequestHandler')) {
       const bundle = optional(cls('NSBundle'),'bundleWithPath:','/System/Library/Frameworks/Vision.framework');
       optional(bundle,'load');
@@ -417,13 +417,20 @@ __TRANSLATION__
     optional(request,'setUsesLanguageCorrection:',true);
     optional(request,'setPreferBackgroundProcessing:',true);
     const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
+    let automatic=true;
     if (Array.isArray(supported)) {
       const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
       const langs = order.filter(lang => supported.includes(lang));
       if (positioned) for (const lang of supported) if (!langs.includes(lang)) langs.push(lang);
-      if (langs.length) optional(request,'setRecognitionLanguages:',langs);
+      // Vision accepts device-specific locales. Never pass an unsupported
+      // code, even if Google Translate supports it.
+      const chosen=visionLanguage(source,supported);
+      if (chosen && request.respondsToSelector_('setRecognitionLanguages:')) {
+        request.setRecognitionLanguages_([chosen]);
+        automatic=false;
+      } else if (langs.length) optional(request,'setRecognitionLanguages:',langs);
     }
-    optional(request,'setAutomaticallyDetectsLanguage:',true);
+    optional(request,'setAutomaticallyDetectsLanguage:',automatic);
     const handler = Handler.alloc().initWithCGImage_options_(pixels,{});
     if (!handler || !handler.performRequests_error_([request],null)) throw Error('文字辨識未完成');
     const lines = [];
@@ -473,13 +480,14 @@ __TRANSLATION__
       if (action === 'ocr' || action === 'translate') {
         const google=action==='translate';
         let text;
-        try { text = recognize(result.image,google); }
+        if (google && !s.translateSource) s.translateSource=sourceLanguage();
+        try { text = recognize(result.image,google,google?s.translateSource:'auto'); }
         catch (_) {
           log('Snip · Vision 辨識失敗');
           resume(s,'辨識失敗，請再試一次');
           return;
         }
-        if (!text.length) { resume(s,'找不到文字，請重新框選'); return; }
+        if (!text.length && !google) { resume(s,'找不到文字，請重新框選'); return; }
         after(0.05, () => {
           if (!stillEditing(s)) return;
           if (google) { offerGoogle(s,text,rect,result.image); return; }

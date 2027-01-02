@@ -30,6 +30,7 @@ for(const event of ['lock','disable','timeout','switch','missing','empty','wrong
   if(event==='timeout')s.tick(6100);
   if(event==='switch'){s.translateEngine='Google Translate';s.action('google:1:start')}
   if(event==='wrongID'){s.action('google:2:start');s.action('google:1:close')}
+  if(event==='empty'){assert.match(s.returns.at(-1),/offerGoogle.*"rows":\[\]/);s.action('google:1:close')}
   if(event==='lock'||event==='disable')assert(!s.visible);
   else assert.match(s.returns.at(-1),/resumeEditor/);
   assert(!s.returns.join('').includes(key));nothingWritten(s);
@@ -41,7 +42,8 @@ async function scenario(browser,mode){
   const extra=Array.from({length:99},(_,i)=>'Another paragraph '+i);
   if(long){
     opts.lines=lines.concat(extra);
-    opts.boxes=boxes.concat(extra.map((_,i)=>[.04+.16*(i%6),.77-Math.floor(i/6)*.01,.13,.007]));
+    // Keep the 99 independent labels separated by gutters for the batch test.
+    opts.boxes=boxes.concat(extra.map((_,i)=>[.04+.16*(i%6),.38-Math.floor(i/6)*.017,.13,.005]));
   }
   const s=long?start(opts):simulate({...opts,renderer:'ok'});
   if(long){s.first();s.add(778);s.add(902);s.command('done',350)}else s.begin();
@@ -81,6 +83,9 @@ async function scenario(browser,mode){
   const rect=mode==='region'?[120,540,900,1110]:[0,0,1179,long?4236:2556];
   await pump();await tool('translate');await pump();await pump();
   assert.equal(calls.length,0);assert(s.panels.slice(-2).every(p=>p.hidden));
+  assert.equal(await page.locator('#googleOriginal').textContent(),opts.lines.join('\n'));
+  assert.equal(await page.locator('#googleSource').inputValue(),'auto');
+  assert.equal(await page.locator('#googleSource option').count(),17);
   assert.equal(await page.locator('#googleTarget').inputValue(),'en');
   assert.equal(await page.locator('#googleTarget option').count(),16);
   await page.selectOption('#googleTarget','zh-TW');
@@ -113,6 +118,7 @@ async function scenario(browser,mode){
     assert.equal(call.key,cloud?key:undefined);
     if(cloud)assert.deepEqual(JSON.parse(call.body),{q:lines.slice(0,2),format:'text',target:'zh-TW'});
     else {
+      assert.equal(call.url.searchParams.get('sl'),'auto');
       assert.equal(call.url.searchParams.get('tl'),'zh-TW');
       const params=new URLSearchParams(call.body);
       assert.deepEqual([...params.keys()],['q']);
