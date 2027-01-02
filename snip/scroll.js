@@ -1,4 +1,4 @@
-// Each page is frozen with the toolbar and floating plugin windows out of view.
+// The toolbar is always excluded. The overlay preference applies only to stitched pages.
 // Each press of Start or Add requests one capture.
 const scrollHTML=__SCROLL_HTML__;
 const scrollBytes=32*1024*1024;
@@ -149,6 +149,14 @@ function restoreScrollOverlays(pending) {
     if (optional(win,'alpha')===0) optional(win,'setAlpha:',alpha);
   }
 }
+function hideScrollOverlays(first) {
+  switch (pref('scrollOverlays')) {
+    case '不隱藏 / Always show': return false;
+    case '全部隱藏 / Always hide': return true;
+    // Existing installs may not yet have a stored preference.
+    default: return !first;
+  }
+}
 function nextPage(s,mode='add') {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
@@ -161,7 +169,7 @@ function nextPage(s,mode='add') {
   const id=first?0:++r.serial;
   const pending=r.pending={id};
   scrollState(s,first?'starting':'busy');
-  if (mode==='add') {
+  if (mode==='add' && hideScrollOverlays(first)) {
     try { suppressScrollOverlays(s,pending); }
     catch (_) {
       restoreScrollOverlays(pending);
