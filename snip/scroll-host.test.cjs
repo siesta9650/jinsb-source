@@ -50,8 +50,13 @@ function start(options={},install){
   assert(s.windowFrame[2]<=356 && s.windowFrame[3]===96);
   assert(s.gesture('HomeGesture'));
   let seq=0,id=0;
-  s.command=(op,ms=100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
+  s.command=(op,ms=op==='auto'?300:100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
   s.command('ready');
+  assert.match(s.returns.at(-1),/scrollState\(0,0,"position"/);
+  s.first=()=>{
+    s.command('add',260);
+    assert.match(s.returns.at(-1),/scrollState\(1,2556,"ready"/);
+  };
   s.add=(delta,cut=495)=>{
     s.offset+=delta;
     s.command('add',260);
@@ -63,12 +68,41 @@ function start(options={},install){
   return s;
 }
 if(require.main!==module){module.exports={start,drive,until};return}
+{
+  const s=start();
+  s.offset=1847;s.tick(16000);
+  assert.equal(s.captures,1);
+  s.command('done');s.command('undo');
+  assert(!s.html.includes('data-long="yes"'));
+  s.first();s.add(715);s.command('done',350);
+  const rows=s.displayed.data.rows;
+  assert.equal(rows.length,3271);
+  assert(rows.every((v,y)=>v===(y<172?'header':y>=3271-150?'footer':1847+y)));
+  assert.deepEqual(s.triggerStates,[false,false,false]);
+}
+for(const event of ['cancel','lock','denied','turn','disable']){
+  const s=start();
+  s.command('auto',60);
+  if(event==='cancel')s.command('cancel',60);
+  if(event==='lock')s.lockComplete();
+  if(event==='denied')s.permitted=false;
+  if(event==='turn')s.screen=[0,0,852,393];
+  if(event==='disable')s.enable(false);
+  s.tick(2800);assert.equal(s.captures,1,event);
+  if(event==='denied'){
+    assert.match(s.returns.at(-1),/0,0,"denied"/);
+    s.permitted=true;s.first();s.command('cancel');
+  }
+  assert(!s.visible,event);
+}
+console.log('PASS position before first capture, no stale editor frame, first-shot policy and cancellation');
 for(const action of ['save','both','copy','share','ocr']){
   const s=start();
+  s.first();
   s.add(1073,615);s.add(924,844);s.add(1012,710);
   s.command('undo');s.offset-=1012;s.add(912,705);
   const total=height+s.offset;
-  assert.deepEqual(s.triggerStates,[false,false,false,false,false]);
+  assert.deepEqual(s.triggerStates,[false,false,false,false,false,false]);
   assert.equal(s.sounds.length+s.photos.length+s.edits.length+s.writes.length,0);
   s.command('done',350);
   assert(s.html.includes('data-long="yes"'),s.log.join('\n'));
@@ -83,12 +117,13 @@ for(const action of ['save','both','copy','share','ocr']){
   assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,Number(save));
   assert.equal(s.sounds.length,Number(save));
   if(save)assert.equal(s.edits[0],img);
-  assert.equal(s.captures,5);
+  assert.equal(s.captures,6);
 }
 for(const event of ['cancel','lock','disable','denied','switch','turn','timeout','same','bad','budget']){
   const s=start();
   if(event==='cancel')s.command('cancel');
   else{
+    s.first();
     s.command('add',60);
     assert(!s.visible);
     if(event==='lock')s.lockComplete();
@@ -109,13 +144,13 @@ for(const event of ['cancel','lock','disable','denied','switch','turn','timeout'
   }
   s.tick(2100);
   assert(!s.visible);assert.equal(s.photos.length+s.reads+s.writes.length+s.edits.length,0);
-  assert.equal(s.captures,['timeout','same','bad','budget'].includes(event)?2:1);
+  assert.equal(s.captures,event==='cancel'?1:['timeout','same','bad','budget'].includes(event)?3:2);
 }
 console.log('PASS scroll host, every stitched row, fixed bars, undo, 5 outputs, single preview, stale requests, lock, policy, budgets and app changes');
 
 // Exercise the actual compiled auto state machine, substituting only the app
 // scroll view and the WK image matcher. A new pulse requires a validated join.
-function drive(kind='direct') {
+function drive(kind='direct',source='system') {
   return start({},(s,classes,objc)=>{
     s.pulses=[];s.stops=[];s.step=900;
     const app=objc({bundleId:()=>kind==='other'?'other.app':s.app});
@@ -143,11 +178,68 @@ function drive(kind='direct') {
       classes.AXUIElement=objc({scrollAncestorAtCoordinate_:()=>raw});
       classes.AXElement=objc({elementWithUIElement_:el=>el===raw?view:null});
     }else classes.AXUIElement=objc({scrollAncestorAtCoordinate_:point=>{s.point=point;return view}});
+    const spring=classes.UIApplication.sharedApplication();
+    if(source==='system')return;
+    // The older SpringBoard selector can return nothing, the overlay's host,
+    // or an object using a different property for its app identifier.
+    spring._accessibilityFrontMostApplication=()=>null;
+    if(source==='bundleId')spring._accessibilityFrontMostApplication=()=>app;
+    if(source==='AXPoint'){
+      spring._accessibilityFrontMostApplication=()=>objc({bundleIdentifier:()=>'com.apple.springboard'});
+      classes.AXElement=objc({applicationAtCoordinate_:()=>app});
+    }
+    if(source==='AXCurrent'){
+      classes.AXUIElement=null;
+      app.scrollViewsForAutoScroll=()=>[view];
+      const root=objc({currentApplication:()=>app});
+      classes.AXElement=objc({systemWideElement:()=>root,applicationAtCoordinate_:()=>null,
+        elementAtCoordinate_withVisualPadding_:()=>objc({scrollViewsForAutoScroll:()=>[view]})});
+    }
+    if(source==='DisplayLayout'){
+      const element=objc({bundleIdentifier:()=>s.app,frame:()=>[0,0,393,852],isUIApplicationElement:()=>true});
+      const toolbar=objc({isSpringBoardElement:()=>true,bundleIdentifier:()=>'com.apple.springboard'});
+      const layout=objc({elements:()=>[toolbar,element]});
+      const monitor=objc({currentLayout:()=>layout,invalidate:()=>s.invalidated++});
+      s.invalidated=0;s.monitorCount=0;
+      classes.FBSDisplayLayoutMonitorConfiguration=objc({configurationForDefaultMainDisplayMonitor:()=>({})});
+      classes.FBSDisplayLayoutMonitor=objc({monitorWithConfiguration_:()=>{s.monitorCount++;return monitor}});
+    }
+    if(source==='late'){
+      const ax=classes.AXUIElement;
+      classes.AXUIElement=null;
+      s.exposeApp=()=>{classes.AXUIElement=ax};
+    }
   });
 }
 function until(s,part,ms=3900) {
   for(let i=0;i<ms&&!s.returns.at(-1)?.includes(part);i+=50)s.tick(50);
   assert(s.returns.at(-1)?.includes(part),part+' missing: '+s.returns.slice(-3)+' '+s.log.slice(-3));
+}
+for(const source of ['bundleId','DisplayLayout','AXPoint','AXView','AXCurrent','late']){
+  const s=drive('direct',source);
+  s.offset=540;
+  if(source==='late'){
+    s.command('auto');s.tick(1050);
+    assert.match(s.returns.at(-1),/"manual",false,false/);
+    s.exposeApp();
+  }
+  s.command('auto');assert(s.moving,source+' '+s.log.slice(-4));
+  assert(s.log.some(v=>v.includes('自動接圖前景確認 '+({bundleId:'SpringBoard',late:'AXView'}[source]||source))));
+  assert(!s.log.join('').includes(s.app));
+  assert.equal(s.captures,2);
+  s.app='another.app';s.tick(2600);
+  assert.equal(s.stops.length,1);assert(!s.visible);assert.equal(s.captures,2);
+  if(source==='DisplayLayout'){assert.equal(s.invalidated,1);assert.equal(s.monitorCount,1)}
+}
+console.log('PASS missing foreground, SpringBoard overlay, layout/AX owner, retry after initial failure and app changes');
+for(const stop of [true,false]){
+  const s=drive('direct','late');
+  s.command('auto');
+  assert.match(s.returns.at(-1),/"identify",false,true/);
+  if(stop)s.command('stop');
+  s.exposeApp();s.tick(370);
+  assert.equal(s.captures,2);assert.equal(s.pulses.length,stop?0:1);
+  s.command('cancel');
 }
 for(const kind of ['direct','wrapper','list']){
   const s=drive(kind);s.command('auto');
@@ -163,8 +255,8 @@ for(const kind of ['direct','wrapper','list']){
     s.command('join:'+(i+1)+':'+(step?step+',617':'same'));
   }
   assert.match(s.returns.at(-1),/3,4518,"end",false,false/);
-  s.tick(2000);assert.equal(s.captures,4);assert.equal(s.pulses.length,3);
-  assert.deepEqual(s.triggerStates,[false,false,false,false]);
+  s.tick(2000);assert.equal(s.captures,5);assert.equal(s.pulses.length,3);
+  assert.deepEqual(s.triggerStates,[false,false,false,false,false]);
   s.command('done',320);assert.equal(s.displayed.data.height,4518);
   assert(s.displayed.data.rows.every((v,y)=>v===(y<172?'header':y>=4518-150?'footer':y)));
   assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
@@ -179,7 +271,7 @@ for(const event of ['stop','cancel','lock','disable','switch','turn','denied','d
   else s.command(event);
   s.tick(3000);
   assert(!s.moving,event);assert.equal(s.pulses.length,1);
-  assert.equal(s.stops.length,1);assert.equal(s.captures,1);
+  assert.equal(s.stops.length,1);assert.equal(s.captures,2);
   assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
   if(event==='done')assert(s.html.includes('data-long="yes"'));
   else if(event==='stop'||event==='denied')assert.match(s.returns.at(-1),/"(stopped|denied)",false,false/);
@@ -189,7 +281,7 @@ for(const kind of ['other','decline','in-use','static','no-stop']){
   const s=drive(kind);s.command('auto');
   assert.match(s.returns.at(-1),/"follow",false,true/);
   s.command('stop');s.tick(4000);
-  assert.equal(s.captures,1);assert.equal(s.stops.length,0);
+  assert.equal(s.captures,2);assert.equal(s.stops.length,0);
   assert.equal(s.pulses.length,kind==='decline'?1:0);
 }
 for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
@@ -200,13 +292,13 @@ for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
   else s.command('join:1:'+kind);
   s.command('join:1:901,414');s.tick(2000);
   assert.match(s.returns.at(-1),/1,2556,"(overlap|ambiguous|retry|stopped|limit)",(false|true),false/);
-  assert.equal(s.pulses.length,1);assert.equal(s.captures,2);
+  assert.equal(s.pulses.length,1);assert.equal(s.captures,3);
 }
 {
   const s=drive();s.command('auto');
   until(s,'comparePages(1,');s.command('join:1:same');
   assert.match(s.returns.at(-1),/"follow",false,true/);
-  s.command('done',400);s.tick(3000);assert.equal(s.captures,2);
+  s.command('done',400);s.tick(3000);assert.equal(s.captures,3);
 }
 {
   const s=start();s.command('auto');
@@ -218,7 +310,7 @@ for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
   assert.match(s.returns.at(-1),/2,3477,"follow",false,true/);
   until(s,'observeScroll(5,');s.command('stop');
   s.command('watch:5:still');s.tick(3400);
-  assert.deepEqual(s.triggerStates,[false,true,true,true,false,true]);
+  assert.deepEqual(s.triggerStates,[false,false,true,true,true,false,true]);
   assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
   s.command('done',320);assert.equal(s.displayed.data.height,3477);
 }
@@ -231,6 +323,6 @@ for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
 for(const app of [null,'com.apple.springboard']){
   const s=start({},s=>s.app=app);
   s.command('auto');s.tick(5000);
-  assert.match(s.returns.at(-1),/"manual",false,false/);assert.equal(s.captures,1);
+  assert.match(s.returns.at(-1),/"manual",false,false/);assert.equal(s.captures,2);
 }
 console.log('PASS automatic stitching, bounded pulses, page end, follow mode, overlap failures, cancellation and foreground guards');

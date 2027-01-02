@@ -2,38 +2,35 @@
 // scroll action when available. Neither a touch stream nor a system-wide
 // accessibility setting is needed. Never adopt an existing auto-scroll.
 function autoTarget(r) {
-  if (!cls('AXElement') && !cls('AXUIElement')) {
-    optional(optional(cls('NSBundle'),'bundleWithPath:',
-      '/System/Library/PrivateFrameworks/AXRuntime.framework'),'load');
-  }
-  const ax=cls('AXElement');
-  const point=[r.screenFrame[2]*.5,r.screenFrame[3]*.42];
+  const ax=loadScrollAX(),point=scrollPoint(r);
   function usable(item) {
     if (!item || !item.respondsToSelector_('autoscrollInDirection:') ||
         !item.respondsToSelector_('pauseAutoscrolling') ||
         optional(item,'isSystemApplication') || optional(item,'isAutoscrolling')) return false;
-    const app=optional(item,'application');
-    const owner=optional(app,'bundleId') || optional(item,'bundleId');
+    const owner=elementApp(item);
     const scrollable=optional(item,'canScrollInAtLeastOneDirection');
     return owner===r.app && (scrollable==null || !!scrollable);
   }
   try {
-    const ancestor=optional(cls('AXUIElement'),'scrollAncestorAtCoordinate:',point);
+    const ancestor=scrollAncestor(ax,point);
     if (usable(ancestor)) return ancestor;
-    if (ancestor && !ancestor.respondsToSelector_('autoscrollInDirection:')) {
-      const view=optional(ax,'elementWithUIElement:',ancestor);
-      if (usable(view)) return view;
-    }
     const hit=optional(ax,'elementAtCoordinate:withVisualPadding:',point,false);
     const app=optional(hit,'application')||optional(ax,'applicationAtCoordinate:',point);
-    const views=optional(hit,'scrollViewsForAutoScroll')||optional(app,'scrollViewsForAutoScroll');
-    for (let i=0;views && i<Math.min(views.length,12);i++) {
-      const view=views[i],rect=optional(view,'visibleFrame')||optional(view,'frame');
-      if (!rect) continue;
-      const [x,y,w,h]=rect;
-      if (point[0]>=x && point[0]<x+w && point[1]>=y && point[1]<y+h && usable(view)) return view;
+    for (const node of [hit,app]) {
+      const views=optional(node,'scrollViewsForAutoScroll');
+      for (let i=0;views && i<Math.min(views.length,12);i++) {
+        const view=views[i],rect=optional(view,'visibleFrame')||optional(view,'frame');
+        if (!rect) continue;
+        const [x,y,w,h]=rect;
+        if (point[0]>=x && point[0]<x+w && point[1]>=y && point[1]<y+h && usable(view)) return view;
+      }
     }
-    if (usable(hit)) return hit;
+    let node=hit;
+    for (let i=0;node && i<5;i++) {
+      if (usable(node)) return node;
+      node=optional(node,'elementParent');
+    }
+    log('Snip · 捲動區域偵測 AX/上層/元件/應用 '+[ax,ancestor,hit,app].map(x=>Number(!!x)).join(''));
   } catch (_) {}
   return null;
 }
@@ -60,13 +57,26 @@ function stopAuto(s,key) {
 function startAuto(s) {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
-  if (!r.app || r.app==='com.apple.springboard') {
-    log('Snip · 無法確認前景 App，僅手動接圖');
-    scrollState(s,'manual');return;
-  }
   if (!captureAllowed()) { scrollState(s,'denied');return; }
   const t=now();
-  r.auto={started:t,progress:t,next:t,check:t,hold:650,phase:'go',joined:0,follow:false};
+  r.auto={started:t,progress:t,next:t,check:t,hold:650,phase:'identify',joined:0,follow:false};
+  identifyAuto(s);
+}
+function identifyAuto(s) {
+  const r=s.roll,a=r.auto;
+  // Display layout updates can arrive on a later main-loop turn. Wait briefly
+  // without moving or capturing anything else, and allow Stop throughout.
+  if (!r.app) r.app=scrollApp(r);
+  if (!r.app) {
+    if (now()-a.started>=800) {
+      log('Snip · 無法確認前景 App，僅手動接圖 · '+r.via);
+      stopAuto(s,'manual');return;
+    }
+    a.next=now()+200;
+    scrollState(s,'identify');return;
+  }
+  log('Snip · 自動接圖前景確認 '+r.via);
+  a.phase='go';
   scrollState(s,'moving');
 }
 function followScroll(s) {
@@ -123,7 +133,8 @@ function tickAuto(s) {
   }
   if (t-a.started>=45000 || t-a.progress>=12000) { stopAuto(s,'idle');return; }
   if (r.pending || t<a.next) return;
-  if (a.phase==='go') driveScroll(s,a);
+  if (a.phase==='identify') identifyAuto(s);
+  else if (a.phase==='go') driveScroll(s,a);
   else if (a.phase==='pulse') {
     pausePulse(a);
     a.phase='settle';a.next=now()+280;

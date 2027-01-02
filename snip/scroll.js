@@ -2,23 +2,17 @@
 // Auto mode also uses temporary in-memory probes to detect a pause in scrolling.
 const scrollHTML=__SCROLL_HTML__;
 const scrollBytes=32*1024*1024;
-function scrollApp() {
-  const app=optional(cls('UIApplication').sharedApplication(),'_accessibilityFrontMostApplication');
-  if (typeof app==='string') return app || null;
-  return optional(app,'bundleIdentifier')||optional(app,'displayIdentifier')||null;
-}
 function scrollFrame(frame) {
   const [,,w,h]=frame;
   const width=Math.min(w-24,356);
   return [Math.floor((w-width)/2),h-96-(h>w?46:26),width,96];
 }
 function startScroll(editorSession) {
-  const {input,size}=editorSession;
+  const [width,height]=editorSession.size;
   const screenFrame=screen.bounds();
   if (screenFrame.join()!==editorSession.origin || !captureAllowed()) {
     resume(editorSession,'無法啟動長截圖');return;
   }
-  const app=editorSession.sourceApp;
   dismiss(editorSession,()=>{
     try {
       const frame=scrollFrame(screenFrame);
@@ -27,9 +21,10 @@ function startScroll(editorSession) {
       const store=cls('WKWebsiteDataStore');
       if (store) config.setWebsiteDataStore_(store.nonPersistentDataStore());
       const web=cls('WKWebView').alloc().initWithFrame_configuration_([0,0,frame[2],frame[3]],config);
-      const [width,height]=size;
-      s.roll={web,app,screenFrame,width,height,scale:input.scale(),total:height,seq:0,serial:0,
-        bytes:0,started:now(),pages:[{image:input,delta:0,cut:0}],maxHeight:Math.min(15500,Math.floor(15000000/width))};
+      // The screenshot used by the frozen editor is never a scroll page.
+      // Let the user position the live app before choosing either start mode.
+      s.roll={web,app:null,screenFrame,width,height,total:0,seq:0,serial:0,
+        bytes:0,started:now(),pages:[],maxHeight:Math.min(15500,Math.floor(15000000/width))};
       web.setOpaque_(false);
       web.setBackgroundColor_(clear());
       optional(web,'setUnderPageBackgroundColor:',clear());
@@ -39,7 +34,7 @@ function startScroll(editorSession) {
       s.root.view().addSubview_(web);
       web.loadHTMLString_baseURL_(english?scrollHTML.replace('lang="zh-Hant"','lang="en"'):scrollHTML,null);
       s.win.setHidden_(false);
-      log('Snip · 長截圖沿用第一張 '+size.join('×'));
+      log('Snip · 長截圖等待選擇起點');
     } catch (_) { fail('無法啟動長截圖'); }
   });
 }
@@ -47,7 +42,7 @@ function currentScroll(s) {
   if (session!==s || !s.roll) return false;
   if (!enabled || locked()) { close();return false; }
   if (s.roll.screenFrame.join()!==screen.bounds().join() ||
-      (s.roll.app && scrollApp()!==s.roll.app)) {
+      (s.roll.app && scrollApp(s.roll)!==s.roll.app)) {
     fail('畫面已變更，已取消長截圖');return false;
   }
   return true;
@@ -60,8 +55,9 @@ function scrollState(s,key) {
   const r=s.roll;
   const maxed=scrollLimit(r);
   if (key==='ready' && maxed) key='limit';
-  if (key!=='busy' && key!=='finish') r.pending=null;
-  if (r.auto && !['busy','moving','follow'].includes(key)) cancelAuto(r);
+  if (!['busy','starting','finish'].includes(key)) r.pending=null;
+  if (!r.pages.length && !r.pending) r.app=null;
+  if (r.auto && !['busy','identify','moving','follow'].includes(key)) cancelAuto(r);
   r.web.evaluateJavaScript_completionHandler_('window.scrollState('+
     [r.pages.length,r.total,JSON.stringify(key),maxed,!!r.auto].join(',')+')',null);
 }
@@ -89,21 +85,33 @@ function scrollProbe(page,height,decoded=null) {
   if (!probe) throw Error();
   return page.probe=probe;
 }
-function nextPage(s) {
+function nextPage(s,autoStart=false) {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
-  const id=++r.serial;
-  r.pending={id,deadline:now()+5500};
-  scrollState(s,'busy');
+  const first=!r.pages.length;
+  const id=first?0:++r.serial;
+  const pending=r.pending={id,deadline:now()+5500};
+  scrollState(s,first?'starting':'busy');
   s.win.setHidden_(true);
   after(.14,()=>{
-    if (!currentScroll(s) || s.roll.pending?.id!==id) return;
+    if (session!==s || s.roll?.pending!==pending || !currentScroll(s)) return;
     try {
       if (!captureAllowed()) { scrollState(s,'denied');return; }
+      // Determine the owner with both the editor and controls off screen.
+      if (first) r.app=scrollApp(r);
       const image=snapshot();
       if (!currentScroll(s)) return;
       const size=image.size().map(v=>Math.round(v*image.scale()));
       if (size[0]!==r.width || size[1]!==r.height) { scrollState(s,'retry');return; }
+      if (first) {
+        r.scale=image.scale();r.total=r.height;
+        r.pages.push({image,delta:0,cut:0});
+        r.pending=null;
+        log('Snip · 已擷取長截圖起點 '+size.join('×')+' · 前景 '+r.via);
+        if (autoStart) startAuto(s);
+        else scrollState(s,'ready');
+        return;
+      }
       const previous=r.pages[r.pages.length-1];
       const page={image};
       r.pending.page=page;
@@ -111,6 +119,7 @@ function nextPage(s) {
       r.web.evaluateJavaScript_completionHandler_('window.comparePages('+
         [id,r.height,JSON.stringify(a),JSON.stringify(b)].join(',')+')',null);
     } catch (_) {
+      if (first && !r.pages.length) r.app=null;
       log('Snip · 接圖取樣失敗');scrollState(s,'retry');
     } finally {
       if (session===s) s.win.setHidden_(false);
@@ -218,7 +227,7 @@ function checkScroll(s) {
   const op=cmd[2];
   if (op==='cancel') { close();return; }
   if (!currentScroll(s)) return;
-  if (op==='ready' && !r.ready) { r.ready=true;scrollState(s,'ready');return; }
+  if (op==='ready' && !r.ready) { r.ready=true;scrollState(s,'position');return; }
   if (!r.ready) return;
   if (cmd[3]) { appendPage(s,+cmd[3],cmd[4]);return; }
   if (cmd[5]) { watchedPage(s,+cmd[5],cmd[6]);return; }
@@ -226,6 +235,10 @@ function checkScroll(s) {
     if (!stopAuto(s,op==='done'?null:'stopped')) return;
   }
   if (r.pending || r.auto) return;
+  if (!r.pages.length) {
+    if (op==='add' || op==='auto') nextPage(s,op==='auto');
+    return;
+  }
   if (op==='auto') startAuto(s);
   if (op==='add') nextPage(s);
   if (op==='undo') undoPage(s);

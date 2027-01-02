@@ -54,12 +54,13 @@ function samplePages(){
 // document titles back. Supply the test page at the simulated app's offset
 // instead of the native mock's placeholder PNGs.
 async function automaticFlow(browser,follow){
-  const s=follow?start():drive();
+  const s=follow?start():drive('direct','AXPoint');
   const page=await browser.newPage({viewport:{width:356,height:96},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(4000);
   await page.setContent(s.html);
   await page.evaluate(samplePages);
-  let i=s.returns.length-1,base=0,id=0;
+  const initial=507;
+  let i=s.returns.length-1,base=initial,id=0;
   async function deliver(){
     while(i<s.returns.length){
       const [,name,json]=/^window\.(\w+)\((.*)\)$/.exec(s.returns[i++]);
@@ -75,8 +76,12 @@ async function automaticFlow(browser,follow){
     }
   }
   await deliver();
+  assert(await page.locator('#done').isHidden());
+  assert.equal(await page.locator('#auto').textContent(),'自動開始');
+  s.offset=initial;s.tick(3100);assert.equal(s.captures,1);
   await page.locator('#auto').tap();
-  s.title=await page.title();s.tick(100);await deliver();
+  s.title=await page.title();s.tick(320);await deliver();
+  assert.equal(s.captures,2);assert(await page.locator('#done').isVisible());
   for(const distance of (follow?[920,809]:[920,809,0])){
     if(follow){
       s.offset+=distance;
@@ -86,16 +91,16 @@ async function automaticFlow(browser,follow){
     }else s.step=distance;
     until(s,'comparePages('+(++id)+',');await deliver();
     base+=distance;
-    assert.match(await page.locator('strong').textContent(),new RegExp((2556+base)+' px$'));
+    assert.match(await page.locator('strong').textContent(),new RegExp((2556+base-initial)+' px$'));
   }
   assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),String(follow));
   await page.locator('#done').tap();
   s.title=await page.title();s.tick(400);
   assert.equal(s.displayed.data.height,4285);
-  assert(s.displayed.data.rows.every((value,y)=>value===(y<172?'header':y>=4285-150?'footer':y)));
+  assert(s.displayed.data.rows.every((value,y)=>value===(y<172?'header':y>=4285-150?'footer':initial+y)));
   assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
   await page.close();
-  console.log('PASS Auto → '+(follow?'follow':'scroll')+' → real PNG joins → Done, every output row');
+  console.log('PASS Pick start → Auto → '+(follow?'follow':'scroll')+' → real PNG joins → Done, every output row');
 }
 
 (async()=>{
@@ -110,16 +115,23 @@ async function automaticFlow(browser,follow){
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(build.scrollHTML().replace('lang="zh-Hant"','lang="'+lang+'"'));
       assert.match(await page.title(),/Scroll:1:ready/);
-      for(const key of ['busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish',
-                        'moving','follow','stopped','idle','end','manual']){
+      for(const key of ['position','starting','busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish',
+                        'identify','moving','follow','stopped','idle','end','manual']){
         const fits=await page.evaluate(key=>{
-          scrollState(10,14526,key,key==='limit',['moving','follow'].includes(key));
+          const initial=['position','starting'].includes(key);
+          scrollState(initial?0:10,initial?0:14526,key,key==='limit',['identify','moving','follow'].includes(key));
           const header=document.querySelector('header');
           return header.scrollWidth<=header.clientWidth+1&&document.body.scrollWidth<=innerWidth&&
-            [...document.querySelectorAll('button')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);
+            [...document.querySelectorAll('button:not([hidden])')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);
         },key);
         assert(fits,lang+' layout '+key);
       }
+      await page.evaluate(()=>window.scrollState(0,0,'position'));
+      assert(await page.locator('#undo').isHidden()&&await page.locator('#done').isHidden());
+      assert.equal(await page.locator('#add').textContent(),lang==='en'?'Manual':'手動開始');
+      await page.locator('#add').tap();assert.match(await page.title(),/:add$/);
+      await page.evaluate(()=>window.scrollState(0,0,'starting'));
+      assert(await page.locator('#add').isDisabled()&&await page.locator('#auto').isDisabled());
       await page.evaluate(()=>window.scrollState(1,2556,'ready'));
       assert(await page.locator('#undo').isDisabled());
       await page.locator('#add').tap();

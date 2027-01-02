@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.5.1",
+   "version": "0.5.2",
    "author": "ting",
    "section": "Utilities",
    "description": "框選、全螢幕或長截圖。支援自動接圖，在相容 App 可自動捲動。可標註、打馬賽克、辨識文字、儲存、複製或分享。\nCapture a region, the full screen, or a scrolling page. Stitch automatically and auto-scroll in supported apps. Annotate, pixelate, extract text, save, copy, or share.",
-   "file": "packages/com.ting.snip-0.5.1.json",
-   "sha256": "83c7b3de861db4fc145c82f712682f0e6ee697ba27480ebcbb3b7394c23749e1",
+   "file": "packages/com.ting.snip-0.5.2.json",
+   "sha256": "88836e66f2b73016d0b49606a358414df63d5d197d35005ea704ed3d9c3803ee",
    "icon": "icons/com.ting.snip.png"
   }
  ]

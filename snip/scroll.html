@@ -15,6 +15,7 @@ output{flex:1;text-align:right;font-variant-numeric:tabular-nums}
 nav{gap:5px}
 button{justify-content:center;gap:4px;border:none;height:46px;min-width:44px;padding:0 5px;border-radius:18px;color:inherit;background:#ffffff13;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 button:disabled{opacity:.38}
+button[hidden]{display:none}
 button:active{opacity:.75;transform:scale(.95)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #add{flex:1.04}
@@ -26,6 +27,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .running output{color:#c2e9ff}
 #done{flex:1;background:#ffffff27}
 @media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}#add svg,#auto svg{display:none}nav{gap:4px}}
+.position #add,.position #auto{flex:1;gap:6px}
+.position #add svg,.position #auto svg{display:block}
 </style>
 <main><header><strong></strong><output aria-live="polite"></output></header>
 <nav>
@@ -41,13 +44,16 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 const en=document.documentElement.lang==='en';
 const $=s=>document.querySelector(s);
 const words={
+  position:['捲到想開始的位置','Scroll to your starting point'],
+  starting:['正在擷取第一張…','Capturing first shot…'],
+  identify:['正在確認前景 App…','Checking active app…'],
   ready:['點自動，或往下捲再接圖','Tap Auto or scroll and Add'],
   moving:['自動捲動中…','Auto-scrolling…'],
   follow:['請往下捲，停穩後自動接圖','Scroll, then pause to join'],
   stopped:['已停止，可接圖或完成','Stopped. Add or finish'],
   end:['畫面沒動，已停止','No change. Stopped'],
   idle:['已暫停，可再點自動','Paused. Tap Auto'],
-  manual:['此畫面請手動接圖','Use Add on this screen'],
+  manual:['無法辨識 App，請手動接圖','App unknown. Use Add'],
   busy:['正在比對重疊處…','Matching…'],
   same:['畫面沒動，再往下捲','No change. Scroll further'],
   overlap:['重疊太少，往回捲一些','Scroll back a little'],
@@ -60,23 +66,25 @@ const words={
 };
 let seq=0,running=false,active=0,blocked=false,lastProbe=null;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
-$('#add span').textContent=en?'Add':'接圖';
 $('#done').textContent=en?'Done':'完成';
 $('#cancel').setAttribute('aria-label',en?'Cancel':'取消');
 $('#undo').setAttribute('aria-label',en?'Undo last page':'移除上一段');
 window.scrollState=(n,height,key,limit=false,auto=false)=>{
   if(blocked&&auto)return;
-  const busy=key==='busy'||key==='finish';
+  const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
   running=auto;blocked=false;lastProbe=null;
-  $('strong').textContent=(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
+  $('strong').textContent=initial?(en?'Start point':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
   $('output').textContent=words[key][+en];
+  $('main').classList.toggle('position',initial);
+  $('#undo').hidden=$('#done').hidden=initial;
   $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','manual'].includes(key));
   $('main').classList.toggle('running',running);
-  $('#auto span').textContent=running?(en?'Stop':'停止'):(en?'Auto':'自動');
+  $('#add span').textContent=initial?(en?'Manual':'手動開始'):(en?'Add':'接圖');
+  $('#auto span').textContent=initial?(en?'Auto start':'自動開始'):running?(en?'Stop':'停止'):(en?'Auto':'自動');
   $('#auto').setAttribute('aria-pressed',String(running));
   $('#auto').disabled=!running&&(busy||limit);
-  $('#undo').disabled=running||busy||n===1;
-  $('#done').disabled=busy&&!running;
+  $('#undo').disabled=running||busy||n<=1;
+  $('#done').disabled=initial||(busy&&!running);
   $('#add').disabled=running||busy||limit;
 };
 for(const button of document.querySelectorAll('button')){
@@ -135,6 +143,7 @@ window.comparePages=async(id,h,first,second)=>{
   }catch(_){if(active===id)send('join:'+id+':retry')}
 };
 window.clearJob=()=>{active=0;lastProbe=null};
-window.scrollState(1,0,'busy');
+window.scrollState(0,0,'position');
+$('#auto').disabled=$('#add').disabled=true;
 send('ready');
 </script></html>

@@ -21,6 +21,7 @@ function compile() {
     .replace('__ENGLISH__', () => JSON.stringify(JSON.parse(read('en.json'))))
     .replace('__PREVIEW__', () => read('preview.js').trim().replace(/^/gm,'  '))
     .replace('__NATIVE_EDIT__', () => read('native-edit.js').trim().replace(/^/gm,'  '))
+    .replace('__SCROLL_APP__', () => read('scroll-app.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL__', () => read('scroll.js').trim().replace(/^/gm,'  '))
     .replace('__AUTO_SCROLL__', () => read('auto-scroll.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_HTML__', () => JSON.stringify(scroll))

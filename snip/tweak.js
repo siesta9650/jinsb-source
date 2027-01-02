@@ -30,6 +30,7 @@ __TOOLBAR__
 __PHOTOS__
 __PREVIEW__
 __NATIVE_EDIT__
+__SCROLL_APP__
 __SCROLL__
 __AUTO_SCROLL__
 __INK__
@@ -62,6 +63,8 @@ __TEXT_INPUT__
     s.handoff=null;
     if (s.roll) {
       cancelAuto(s.roll);
+      optional(s.roll.monitor,'invalidate');
+      s.roll.pending=null;
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;
       s.roll=null;
@@ -145,7 +148,7 @@ __TEXT_INPUT__
     const k = Math.min(w/iw, h/ih);
     s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
   }
-  function edit(input,isLong=false,sourceApp=null) {
+  function edit(input,isLong=false) {
     close();
     english=wantsEnglish();
     if (!enabled || locked()) return;
@@ -160,7 +163,6 @@ __TEXT_INPUT__
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
     const s = createWindow(frame, Infinity, 'editor');
     s.isLong=isLong;
-    s.sourceApp=sourceApp;
     s.origin=frame.join();
     s.started = now();
     s.input = input;
@@ -605,9 +607,8 @@ __TEXT_INPUT__
     try {
       close();
       if (!captureAllowed()) { fail('系統不允許截圖'); return false; }
-      const sourceApp=scrollApp();
       const frozen = snapshot();
-      if (enabled && !locked()) edit(frozen,false,sourceApp);
+      if (enabled && !locked()) edit(frozen);
       return !!(session && session.web);
     } catch (e) {
       log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));
