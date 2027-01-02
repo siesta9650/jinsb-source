@@ -64,7 +64,7 @@ function start(options={},install){
       install?.(s,classes,objc);
     },...options});
   const direct=options.captureMode==='長截圖 / Scroll';
-  if(options.trigger){s.triple();s.tick(400)}else s.begin();
+  if(options.trigger){if(options.trigger==='動作按鈕 / Action Button')s.hold();else s.triple();s.tick(400)}else s.begin();
   if(!direct)s.action('long');
   assert.match(s.html,/function scrollMatch/);
   assert.equal(s.captures,direct?0:1);assert(s.visible);
@@ -89,7 +89,7 @@ function start(options={},install){
   return s;
 }
 if(require.main!==module){module.exports={start};return}
-for(const trigger of [undefined,'三按側鍵 / Triple-click']){
+for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button']){
   for(const mode of ['cancel','region','full','start']){
     const s=start({trigger,captureMode:'長截圖 / Scroll'});
     s.offset=237;s.tick(5000);

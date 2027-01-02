@@ -121,10 +121,10 @@ for(const command of ['full','region'])for(const scrollOverlays of [undefined,sh
   assert.deepEqual(s.shots,[hidden?0:3]);assert.equal(s.scans,Number(hidden));restored(s);
   assert.equal(s.displayed.data.rows[800],hidden?800:'floating button');
   const full=command==='full';
-  for(const trigger of [undefined,'三按側鍵 / Triple-click']){
+  for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button']){
     const captureMode=full?'全螢幕 / Full screen':'區域 / Region';
     const a=single({trigger,scrollOverlays,captureMode});
-    const press=trigger?a.triple:a.press;
+    const press=trigger==='動作按鈕 / Action Button'?a.hold:trigger?a.triple:a.press;
     press();press();
     assert.equal(a.captures,hidden?0:1);
     a.tick(400);restored(a);
@@ -158,7 +158,7 @@ for(const event of ['lock','disable','app','rotation','denied','lost','failure',
   const s=single();s.pluginWindows.forEach(w=>w.hidden=true);s.press();
   assert.equal(s.captures,1,'do not defer a capture without visible overlays');
 }
-console.log('PASS region/full via both triggers and Scroll menu, delayed shot cleanup, no second exposure');
+console.log('PASS region/full via all triggers and Scroll menu, delayed shot cleanup, no second exposure');
 for(const event of ['cancel','lock','switch','turn','disable','denied','lost','failure']){
   const s=start(direct,overlays);s.first();s.command('add',60);
   assert(s.pluginWindows.every(w=>w.opacity===0));

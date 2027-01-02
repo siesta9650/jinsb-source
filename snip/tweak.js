@@ -10,7 +10,12 @@
   let enabled = false, session = null, poll = null, opening = false;
   let pendingShot = null;
   // Existing installs can retain the exact choice string from 0.4.2.
-  const tripleMode = () => ['連按三下側邊鍵','三按側鍵 / Triple-click'].includes(pref('trigger'));
+  function triggerMode() {
+    const value=pref('trigger');
+    if (value==='動作按鈕 / Action Button') return 'action';
+    if (value==='連按三下側邊鍵' || value==='三按側鍵 / Triple-click') return 'triple';
+    return 'screenshot';
+  }
   // Only a known style identifier is inserted into the editor HTML.
   const frameStyles = new Map([
     ['霓虹 / Neon','neon'], ['彩虹 / Rainbow','rainbow'], ['流星 / Comet','comet'],
@@ -676,7 +681,7 @@ __TRANSLATION__
   }
   function pressed(button, orig) {
     if (session?.preview || session?.handoff) close();
-    if (!enabled || tripleMode() || locked()) return orig();
+    if (!enabled || triggerMode()!=='screenshot' || locked()) return orig();
     openEditor();
   }
   // Only handle a completed side-button triple press. Never change iOS's
@@ -689,7 +694,7 @@ __TRANSLATION__
     return null;
   }
   function triplePressed(button, orig, recognizer) {
-    if (!enabled || !tripleMode() || locked()) return orig();
+    if (!enabled || triggerMode()!=='triple' || locked()) return orig();
     if (recognizer && Number(optional(recognizer,'state'))!==3) return orig();
     const actions=optional(button,'buttonActions') || button;
     if (optional(actions,'_isSOSActive')) return orig();
@@ -700,6 +705,19 @@ __TRANSLATION__
     }
     if (!openEditor()) return orig();
     log('Snip · 已接手側邊鍵三按');
+  }
+
+  // Only consume a recognized hold. Leave down/up, short presses and the
+  // user's system Action button assignment alone.
+  function actionHeld(button,orig) {
+    if (!enabled || triggerMode()!=='action' || locked() || optional(button,'_isSOSActive')) return orig();
+    const guided=guidedAccessActive();
+    if (guided!==false) {
+      log('Snip · 動作按鈕交回系統 · '+(guided?'引導使用中':'無法確認引導使用狀態'));
+      return orig();
+    }
+    if (!openEditor()) return orig();
+    log('Snip · 已接手動作按鈕長按');
   }
 
   // Only match navigation gestures on the main display's system gesture
@@ -739,7 +757,14 @@ __TRANSLATION__
   // so a single press sequence can never reach our editor twice.
   const triple = available && (listen('SBLockHardwareButton','triplePress:',triplePressed) ?
     'gesture' : listen('SBLockHardwareButtonActions','performTriplePressActions',triplePressed) ? 'action' : null);
-  const ready = screenshot || !!triple;
+  // Some systems expose the class even on phones with a mute switch.
+  // iPhone16,1 and iPhone16,2 are the first Pro models with this button.
+  const model=typeof device==='undefined'?'':String(device?.model||'');
+  const phone=/^iPhone(\d+),/.exec(model);
+  const noActionButton=phone?Number(phone[1])<16:/^(iPad|iPod)/.test(model);
+  const actionButton=available && !noActionButton &&
+    listen('SBActionHardwareButton','performActionsForButtonLongPress:',actionHeld);
+  const ready = screenshot || !!triple || actionButton;
   const edges = ['UISystemGestureView','_UISystemGestureWindow'].map(name =>
     ready && listen(name,'gestureRecognizerShouldBegin:',allowGesture));
   const shots = ['SSScreenSnapshotter','SSMainScreenSnapshotter','SSSnapshotter',
@@ -753,13 +778,18 @@ __TRANSLATION__
   function reportMode() {
     if (!enabled) return;
     if (!session) english=wantsEnglish();
-    const three=tripleMode();
-    if (three && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
+    const mode=triggerMode();
+    if (mode!=='screenshot' && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
       optional(optional(cls('NSBundle'),'bundleWithPath:',
         '/System/Library/PrivateFrameworks/AccessibilityUtilities.framework'),'load');
     }
-    const supported=three ? !!triple : screenshot;
-    log('Snip · 觸發方式 '+(three?'連按三下側邊鍵':'取代原生截圖')+(supported?'':' · 系統未提供對應事件'));
+    const [name,supported]={
+      screenshot:['取代原生截圖',screenshot],
+      triple:['連按三下側邊鍵',triple],
+      action:['長按動作按鈕',actionButton]
+    }[mode];
+    const reason=mode==='action' && noActionButton?'此機型沒有動作按鈕，請改選其他觸發方式':'系統未提供對應事件';
+    log('Snip · 觸發方式 '+name+(supported?'':' · '+reason));
   }
   onPrefs(reportMode);
   function enable(on) {
