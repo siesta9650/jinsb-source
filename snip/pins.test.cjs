@@ -71,7 +71,8 @@ if(require.main!==module){module.exports={run,open,pin,install};return}
   assert.equal(s.photos.length+s.writes.length,0);
   assert(!p.gestures.Tap.enabled&&p.gestures.LongPress.enabled);
   const [x,y,w]=p.frame;p.gestures.Pan.fire(2,[18,25]);
-  assert.equal(p.frame[0],x+18);assert.equal(p.frame[1],y+25);
+  assert(Math.abs(p.frame[0]-x-18)<.001);
+  assert(Math.abs(p.frame[1]-y-25)<.001);
   p.gestures.Pinch.fire(2,1.8);assert(p.frame[2]>w);
   s.pinStyle='彩虹 / Rainbow';s.pinGesture='雙擊 / Double tap';s.change();
   assert(p.gestures.Tap.enabled&&!p.gestures.LongPress.enabled);
@@ -80,6 +81,18 @@ if(require.main!==module){module.exports={run,open,pin,install};return}
   assert.equal(s.captures,1);assert.equal(s.photos.length,0);
   s.locked=true;s.lockComplete();assert(p.hidden);s.locked=false;s.tick(500);assert(!p.hidden);
   open(s,p,true);s.action('removePin');assert(p.hidden&&!p.photo.image&&!p.root);
+}
+for (const [screen,rect] of [[[393,852],[0,0,90,72]],[[393,852],[1080,2502,99,54]],
+  [[393,852],[50,100,1000,2250]],[[852,393],[39,131,615,510]],[[393,852],[150,630,840,570]]]) {
+  const s=run();s.screen=[0,0,...screen];s.begin();
+  const p=pin(s,rect.join(','));
+  const card=p.root.view().children[0],clip=card.children[0];
+  const scale=Math.min(screen[0]/1179,screen[1]/2556);
+  for(let i=0;i<2;i++){
+    const pos=p.frame[i]+card.frame[i]+clip.frame[i]+p.photo.frame[i];
+    assert(Math.abs(pos-((screen[i]-[1179,2556][i]*scale)/2+rect[i]*scale))<.001);
+    assert(Math.abs(p.photo.frame[i+2]-rect[i+2]*scale)<.001);
+  }
 }
 for(const action of ['ocr','share','save','both','cancel']){
   const s=run({captureMode:'全螢幕 / Full screen'});s.begin();
@@ -127,22 +140,28 @@ for(const action of ['ocr','share','save','both','cancel']){
 for(const material of ['glass','blur']){
   const s=run({material,locale:'zh-Hans-CN'});s.begin();
   assert.equal(s.buttons[6].label,'钉图');
-  s.action('layout:0,0,393,852,75,60,243,54,12,358,370,64,0,1');
-  const frames=s.buttons.slice(-8).map(b=>b.frame);
+  s.action('layout:0,0,393,852,75,60,243,54,12,358,350,64,1,1');
+  const frames=s.buttons.slice(-7).map(b=>b.frame);
   const p=pin(s);open(s,p);assert.match(s.html,/data-tools="native"/);
-  s.action('layout:0,0,393,852,0,0,0,0,12,358,370,64,0,1');
-  const buttons=s.buttons.slice(-8);
+  s.action('layout:0,0,393,852,0,0,0,0,12,358,350,64,1,1');
+  const buttons=s.buttons.slice(-7);
   assert.equal(s.panels.at(-1).effect,material);assert(!s.panels.at(-1).hidden);
-  assert.deepEqual(buttons.map(b=>b.label),['取消','分享','删除','OCR 识别文字','翻译','复制','保存','保存并复制']);
+  assert.deepEqual(buttons.map(b=>b.label),['删除','分享','OCR 识别文字','翻译','复制','保存','保存并复制']);
   assert.deepEqual(buttons.map(b=>b.frame),frames);
   assert.equal(new Set(buttons.map(b=>b.frame[1])).size,1);
   for(const b of buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
   s.action('layout:0,0,320,568,0,0,0,0,1,252,318,64,1,1');
-  assert(buttons[0].hidden);
-  for(const b of buttons.slice(1))assert(b.frame[2]>=44 && b.frame[1]===5 && b.frame[0]+b.frame[2]<=313);
-  s.action('layout:0,0,393,852,0,0,0,0,12,358,370,64,0,1');
+  assert(!buttons.some(b=>b.hidden));
+  for(const b of buttons)assert(b.frame[2]>=44 && b.frame[1]===5 && b.frame[0]+b.frame[2]<=313);
+  s.action('layout:0,0,393,852,0,0,0,0,12,358,350,64,1,1');
   assert(!buttons[0].hidden);
-  buttons[5].tap();assert.equal(s.returns.at(-1),'window.tool("copy")');
-  buttons[0].tap();assert(!s.visible&&!p.hidden);
+  buttons[4].tap();assert.equal(s.returns.at(-1),'window.tool("copy")');
+  s.action('layout:0,0,393,852,0,0,0,0,12,358,350,64,1,0');
+  const animations=s.animations.length;
+  s.title='Snip:55:cancel';s.tick(55);
+  assert(!s.visible&&!p.hidden);
+  assert.equal(s.animations.length,animations);
+  assert(!s.returns.at(-1).includes('dismissEditor'));
+  s.tick(500);assert(!s.visible&&!p.hidden);
 }
 console.log('PASS multiple pins, drag, pinch, gesture settings, markup, original pixels, full/long sizing, menu exports, cleanup and overlay hiding');

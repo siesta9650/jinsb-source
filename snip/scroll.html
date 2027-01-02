@@ -24,6 +24,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #region,#full{font-size:13px;padding:0 8px}
 @media(max-width:327px){#region,#full{font-size:12px;padding:0 5px}}
 @media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}nav{gap:4px}}
+output{white-space:normal;line-height:14px}
+@media(max-width:327px){#add:lang(es) svg{display:none}}
 </style>
 <main><header><strong></strong><output aria-live="polite"></output></header>
 <nav>
@@ -37,47 +39,43 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <script>
 'use strict';
 /*__MATCH__*/
-const en=document.documentElement.lang==='en',cn=document.documentElement.lang==='zh-Hans';
+const en=document.documentElement.lang==='en';
+const labels=/*__WORDS__*/{};
+const tr=text=>labels[text]??text;
 const direct=document.documentElement.dataset.direct==='yes';
 const $=s=>document.querySelector(s);
 const words={
-  position:['捲到想開始的位置','Scroll to your starting point'],
-  starting:['正在擷取第一張…','Capturing first shot…'],
-  ready:['往下捲半頁，停穩後點接圖','Scroll halfway. Tap Add'],
-  busy:['正在比對重疊處…','Matching…'],
-  same:['畫面沒動，再往下捲','No change. Scroll further'],
-  overlap:['重疊太少，往回捲一些','Scroll back a little'],
-  ambiguous:['內容重複，微調再接圖','Repeated rows. Scroll a bit'],
-  retry:['接圖失敗，請重試','Could not join. Try again'],
-  limit:['已達長度上限，請按完成','Limit reached. Tap Done'],
-  undo:['已復原，回到上一段再接圖','Undone. Scroll back a bit'],
-  denied:['目前無法截圖','Capture unavailable'],
-  finish:['正在拼接長截圖…','Stitching…'],
-  finishFailed:['拼接失敗，請再按完成','Stitch failed. Tap Done']
-};
-const simplified={
-  position:'滚动到想开始的位置',starting:'正在截取第一张…',ready:'向下滚动半页，停稳后点接图',
-  busy:'正在比对重叠区域…',same:'画面没动，请继续向下滚动',overlap:'重叠太少，往回滚动一些',
-  ambiguous:'内容重复，微调后再接图',retry:'接图失败，请重试',limit:'已达长度上限，请点完成',
-  undo:'已撤销，回到上一段再接图',denied:'当前无法截图',finish:'正在拼接长截图…',finishFailed:'拼接失败，请再点完成'
+  position:'捲到想開始的位置',
+  starting:'正在擷取第一張…',
+  ready:'往下捲半頁，停穩後點接圖',
+  busy:'正在比對重疊處…',
+  same:'畫面沒動，再往下捲',
+  overlap:'重疊太少，往回捲一些',
+  ambiguous:'內容重複，微調再接圖',
+  retry:'接圖失敗，請重試',
+  limit:'已達長度上限，請按完成',
+  undo:'已復原，回到上一段再接圖',
+  denied:'目前無法截圖',
+  finish:'正在拼接長截圖…',
+  finishFailed:'拼接失敗，請再按完成'
 };
 let seq=0,active=0,blocked=false;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
-$('#done').textContent=en?'Done':'完成';
-$('#region').textContent=en?'Region':cn?'区域':'區域';
-$('#full').textContent=en?'Full screen':cn?'全屏':'全螢幕';
-$('#cancel').setAttribute('aria-label',en?'Cancel':'取消');
-$('#undo').setAttribute('aria-label',en?'Undo last page':'移除上一段');
+$('#done').textContent=tr('完成');
+$('#region').textContent=tr('區域');
+$('#full').textContent=en?'Full screen':tr('全螢幕');
+$('#cancel').setAttribute('aria-label',tr('取消'));
+$('#undo').setAttribute('aria-label',tr('移除上一段'));
 window.scrollState=(n,height,key,limit=false)=>{
   const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
   blocked=false;
-  $('strong').textContent=initial?(en?'Start point':cn?'选择起点':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+(cn?' 张':' 張'))+' · '+height+' px';
+  $('strong').textContent=initial?tr('選擇起點'):n+(en&&n===1?' shot':tr(' 張'))+' · '+height+' px';
   $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','finishFailed'].includes(key));
-  $('output').textContent=cn?simplified[key]:words[key][+en];
+  $('output').textContent=tr(words[key]);
   $('#undo').hidden=$('#done').hidden=initial;
   $('#region').hidden=$('#full').hidden=!initial||!direct;
   $('#region').disabled=$('#full').disabled=busy;
-  $('#add span').textContent=initial?(en?'Start':cn?'开始':'開始'):(en?'Add':cn?'接图':'接圖');
+  $('#add span').textContent=tr(initial?'開始':'接圖');
   $('#undo').disabled=busy||n<=1;
   $('#done').disabled=initial||busy;
   $('#add').disabled=busy||limit;

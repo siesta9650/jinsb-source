@@ -143,12 +143,13 @@ async function scrollFlow(browser,mode){
       await p.close();
     }
     console.log('PASS direct Scroll and Full screen defaults, short toolbars and switching before capture');
-    for(const [width,lang] of [[296,'en'],[356,'zh-Hant']]){
+    for(const [width,lang] of [[296,'en'],[356,'zh-Hant'],[296,'ja'],[296,'ko'],[296,'es'],[296,'zh-Hans']]){
       const page=await browser.newPage({viewport:{width,height:96},hasTouch:true,isMobile:true});
       page.setDefaultTimeout(4500);
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.setContent(build.scrollHTML().replace('lang="zh-Hant"','lang="'+lang+'"'));
+      const labels=lang==='zh-Hant'?{}:require('./'+lang+'.json');
+      await page.setContent(build.scrollHTML().replace('/*__WORDS__*/{}',()=>JSON.stringify(labels)).replace('lang="zh-Hant"','lang="'+lang+'"'));
       assert.match(await page.title(),/Scroll:1:ready/);
       for(const key of ['position','starting','busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish','finishFailed']){
         const fits=await page.evaluate(key=>{
@@ -163,12 +164,12 @@ async function scrollFlow(browser,mode){
         const output=page.locator('output');
         assert((await output.boundingBox()).width>100);
         assert.equal(await output.evaluate(el=>getComputedStyle(el).color),warning?'rgb(255, 210, 145)':'rgb(255, 255, 255)');
-        if(key==='overlap')assert.equal(await output.textContent(),lang==='en'?'Scroll back a little':'重疊太少，往回捲一些');
-        if(!['position','starting'].includes(key))assert.match(await page.locator('strong').textContent(),/^10 .*14526 px$/);
+        if(key==='overlap')assert.equal(await output.textContent(),labels['重疊太少，往回捲一些']||'重疊太少，往回捲一些');
+        if(!['position','starting'].includes(key))assert.match(await page.locator('strong').textContent(),/^10.*14526 px$/);
       }
       await page.evaluate(()=>window.scrollState(0,0,'position'));
       assert(await page.locator('#undo').isHidden()&&await page.locator('#done').isHidden());
-      assert.equal(await page.locator('#add').textContent(),lang==='en'?'Start':'開始');
+      assert.equal(await page.locator('#add').textContent(),labels['開始']||'開始');
       await page.locator('#add').tap();assert.match(await page.title(),/:add$/);
       await page.evaluate(()=>window.scrollState(0,0,'starting'));
       assert(await page.locator('#add').isDisabled());

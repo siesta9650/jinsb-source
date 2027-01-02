@@ -33,7 +33,8 @@ function startScroll(editorSession=null) {
       scroll.setBackgroundColor_(clear());scroll.setContentInsetAdjustmentBehavior_(2);
       scroll.setScrollEnabled_(false);scroll.setBounces_(false);
       s.root.view().addSubview_(web);
-      const html=scrollHTML.replace('__DIRECT__',editorSession?'no':'yes');
+      const html=scrollHTML.replace('__DIRECT__',editorSession?'no':'yes')
+        .replace('/*__WORDS__*/{}',()=>JSON.stringify(translations));
       web.loadHTMLString_baseURL_(html.replace('lang="zh-Hant"','lang="'+language+'"'),null);
       s.win.setHidden_(false);
       log('Snip · 長截圖等待選擇起點');

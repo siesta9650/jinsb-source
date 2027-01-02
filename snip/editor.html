@@ -21,7 +21,7 @@ i.v{top:50%;height:25px;width:7px;border-radius:8px}
 #safe{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));pointer-events:none}
 @media(orientation:portrait){#safe{top:max(54px,env(safe-area-inset-top));bottom:max(30px,env(safe-area-inset-bottom))}}
 nav,output{position:absolute;color:#f8fbff;background:linear-gradient(154deg,#4450626b,#19233478),#181f2c7a;-webkit-backdrop-filter:blur(28px) saturate(1.55);backdrop-filter:blur(28px) saturate(1.55);box-shadow:0 5px 21px #0005,inset 0 1px 0 #ffffff48,inset 0 -1px 0 #ffffff16;white-space:nowrap}
-output{pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:5px 12px;border-radius:15px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+output{white-space:normal;overflow-wrap:anywhere;pointer-events:none;font:600 14px/20px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;padding:5px 12px;border-radius:15px;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
 nav{padding:5px;border-radius:28px;display:flex;align-items:center;gap:1px}
 button{height:44px;min-width:44px;display:flex;gap:6px;align-items:center;justify-content:center;background:none;border:0;color:inherit;font:600 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;border-radius:22px;padding:0 12px;cursor:pointer;transition:transform .14s,background-color .18s,color .18s}
 button:active{background:#ffffff29;transform:scale(.94)}button:disabled{opacity:.5}
@@ -33,6 +33,8 @@ button[aria-pressed=true]{color:white;background:#ffffff2e;box-shadow:inset 0 1p
 #actions{gap:0;border-radius:26px}
 #actions button{font-size:12px;line-height:15px;flex:1;flex-direction:column;gap:4px;padding:0;height:54px;border-radius:21px}
 #actions #both{flex:1.46;min-width:65px;background:#087bf3;color:white;box-shadow:inset 0 1px 0 #ffffff4d}
+html[data-pinned=yes] #actions #pin{background:#ff3b30;color:white;box-shadow:inset 0 1px #ffffff4d}
+html[data-pinned=yes] #actions #pin:active{background:#e73228}
 #actions #both:active{background:#419bff}
 #stage.full{cursor:default}
 #stage.full #box{outline:0;box-shadow:inset 0 0 0 2px var(--blue)}
@@ -110,19 +112,19 @@ textarea{display:block;width:100%;resize:none;border:none;border-radius:13px;out
 @media(orientation:portrait){#compose{padding-top:max(64px,env(safe-area-inset-top))}}
 @media(orientation:landscape){textarea{height:48px}#compose{padding-top:5px}#compose section{padding:4px 8px 8px}}
 @media(max-width:359px){#tools button{font-size:13px;gap:3px}#palette{padding:4px}#options button{font-size:13px;padding:0 2px}}
-html:lang(en) #actions #both{flex:1.65;min-width:78px}
-html:lang(en) #actions button{font-size:11px}
-html:lang(en) #actions #translate{font-size:10px;letter-spacing:-.25px}
-#actions.tight #both,html:lang(en) #actions.tight #both{min-width:44px;white-space:normal;font-size:10px;line-height:11px;gap:2px}
-html:lang(en) #tools button{font-size:13px;gap:4px;padding:0 2px}
-html:lang(en) #tools button:nth-child(2){flex:1.2}
-html:lang(en) #tools button:last-child{flex:1.35}
-html:lang(en) #hint{font-size:12px;white-space:normal}
+html:is(:lang(en),:lang(es)) #actions #both{flex:1.65;min-width:78px}
+html:is(:lang(en),:lang(es)) #actions button{font-size:11px}
+html:is(:lang(en),:lang(es)) #actions #translate{font-size:10px;letter-spacing:-.25px}
+#actions.tight #both,html:is(:lang(en),:lang(es)) #actions.tight #both{min-width:44px;white-space:normal;font-size:10px;line-height:11px;gap:2px}
+html:is(:lang(en),:lang(es)) #tools button{font-size:13px;gap:4px;padding:0 2px}
+html:is(:lang(en),:lang(es)) #tools button:nth-child(2){flex:1.2}
+html:is(:lang(en),:lang(es)) #tools button:last-child{flex:1.35}
+html:not(:lang(zh)) #hint{font-size:12px;white-space:normal}
 @media(max-width:359px),(orientation:landscape){
-  html:lang(en) #tools button{font-size:12px;gap:3px}
-  html:lang(en) #tools svg{width:17px;height:17px}
-  html:lang(en) #modes button{font-size:14px;padding:0 9px}
-  html:lang(en) #modes #cancel{padding:0}
+  html:is(:lang(en),:lang(es)) #tools button{font-size:12px;gap:3px}
+  html:is(:lang(en),:lang(es)) #tools svg{width:17px;height:17px}
+  html:is(:lang(en),:lang(es)) #modes button{font-size:14px;padding:0 9px}
+  html:is(:lang(en),:lang(es)) #modes #cancel{padding:0}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 #modes{max-width:calc(100vw - 20px)}
@@ -150,6 +152,9 @@ html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
 #actions.split:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr)}
 #actions.split button{width:100%}
 html[data-pinned=yes] :is(#stage,#modes,#tools){opacity:0;pointer-events:none}
+#actions.tight #both span{word-break:keep-all}
+html:is(:lang(ja),:lang(ko)) #tools button{font-size:12px;gap:3px;padding:0}
+html:lang(es) #actions button,html:lang(ja) #actions button{font-size:10px}
 </style>
 <main><div id="stage">
 <div id="mask"><div id="shade" hidden><canvas id="ink" hidden></canvas><div id="textBox" hidden></div></div></div>
@@ -254,6 +259,14 @@ const pin=$('#pin'),pinned=document.documentElement.dataset.pinned==='yes';
 let updatingPin=false,pinFrame=/*__PIN_FRAME__*/[];
 window.movePinMenu=frame=>{pinFrame=frame;draw()};
 const save=$('#save'), both=$('#both'), translation=$('#translate');
+// Keep each action together when the compact label wraps.
+const splitAt={'zh-Hant':2,'zh-Hans':2,ja:3}[document.documentElement.lang];
+if(splitAt){
+  const label=document.createElement('span'),text=both.lastChild;
+  text.replaceWith(label);
+  label.append(text);
+  text.splitText(splitAt).before(document.createElement('wbr'));
+}
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
 const isLong=document.documentElement.dataset.long==='yes';
@@ -306,9 +319,7 @@ function stripY(top,bottom,height,minY,maxY,dock){
 }
 function paint(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
-  // A pin uses the region strip. On small screens use the seven-action
-  // full-screen strip and let a tap outside it dismiss the menu.
-  const compact=pinned?innerWidth<362:full;
+  const compact=pinned||full;
   const barWidth=Math.min(innerWidth,compact?350:424,Math.max(compact?318:362,safe.width));
   bar.style.width=barWidth+'px';
   bar.classList.toggle('split',!compact&&barWidth<362);
@@ -322,7 +333,7 @@ function paint(){
     const y=stripY(top,bottom,bar.offsetHeight,safe.top,safe.bottom,false);
     place(bar,x,y);output.hidden=!message;output.textContent=message;
     place(output,cx(output),y-output.offsetHeight-10<safe.top?y+bar.offsetHeight+9:y-output.offsetHeight-10);
-    for(const b of bar.children)b.disabled=busy&&b!==reset;
+    for(const b of bar.children)b.disabled=busy;
     markup.align(stage.offsetWidth,stage.offsetHeight);
     return;
   }
@@ -445,11 +456,14 @@ if(pinned){
   pin.title=tr('刪除');
   pin.lastChild.textContent=tr('刪除');
   pin.querySelector('path').setAttribute('d','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7');
-  reset.title=reset.lastChild.textContent=tr('取消');
-  reset.setAttribute('aria-label',tr('取消'));
-  reset.querySelector('path').setAttribute('d','m5 5 14 14M19 5 5 19');
-  reset.onclick=()=>$('#cancel').click();
-  $('main').onclick=e=>{if(!busy&&e.target===$('main'))$('#cancel').click()};
+  reset.remove();
+  bar.prepend(pin);
+  $('main').onclick=e=>{
+    if(!busy&&!leaving&&e.target===$('main')){
+      busy=leaving=true;
+      announce('cancel');
+    }
+  };
 }
 for(const b of [copy,share,pin,ocr,translation,save,both]) b.onclick=()=>{
   if(pinned&&b===pin){if(!busy){busy=true;announce('removePin')}return}

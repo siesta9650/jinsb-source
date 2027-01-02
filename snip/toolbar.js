@@ -28,7 +28,7 @@ function toolPressed(owner, orig, button) {
   if (!s || !s.web || s.leaving || !s.bars || locked()) return;
   const item = tools[Number(button.tag())-1];
   if (!item || !optional(owner,'isEqual:',s.root)) return;
-  if (item[0] === 'cancel' || (s.pin && item[0]==='reset')) { dismiss(s); return; }
+  if (item[0] === 'cancel') { dismiss(s); return; }
   if (s.busy) return;
   if (!s.reduced) animate(button,'transform.scale',0.91,1,0.16);
   s.web.evaluateJavaScript_completionHandler_('window.tool('+JSON.stringify(item[0])+')',null);
@@ -55,15 +55,16 @@ function makeBars(s) {
       }
       const group = {panel,top,items:[],shown:false,serial:0};
       panels.push(group);
-      for (let i=top?0:4;i<(top?4:tools.length);i++) {
-        const action=tools[i];
-        const [id,title,symbol] = s.pin && action[0]==='reset'?['reset','取消','xmark']:
-          s.pin && action[0]==='pin'?['pin','刪除','trash']:action;
+      const ids=s.pin?['pin','share','ocr','translate','copy','save','both']:
+        tools.slice(top?0:4,top?4:tools.length).map(t=>t[0]);
+      for (const key of ids) {
+        const i=tools.findIndex(t=>t[0]===key);
+        const [id,title,symbol]=s.pin && key==='pin'?['pin','刪除','trash']:tools[i];
         if (s.isLong && id==='long') continue;
         const name=tr(s.isLong && id==='full'?'長圖':title);
         const button = cls('UIButton').buttonWithType_(0);
         button.setTag_(i+1);
-        button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'&&!s.pin?tr('重新框選'):name);
+        button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'?tr('重新框選'):name);
         button.setIsAccessibilityElement_(true);
         button.layer().setCornerRadius_(top?22:21);
         optional(button.layer(),'setCornerCurve:','continuous');
@@ -128,10 +129,10 @@ function updateBars(s, values) {
       if (w<=0 || h<=0) { setBarVisibility(group,false,s.reduced); continue; }
       if (w>s.frame[2]+1 || h>s.frame[3]+1) throw Error('invalid frame');
       panel.setFrame_(frame);
-      const inner = w-10, split=!top && !full && inner<8*44;
+      const inner=w-10, split=!top && !s.pin && !full && inner<8*44;
       const height = (h-10)/(split?2:1);
-      const units=items.length-(full?2:1); // exclude Save + Copy and the hidden reset button
-      const bothWidth = Math.min(inner-units*44,Math.max(english?79:65,Math.round(inner*0.21)));
+      const units=items.length-(full&&!s.pin?2:1); // exclude Save + Copy and the hidden reset button
+      const bothWidth = Math.min(inner-units*44,Math.max(latin?79:65,Math.round(inner*0.21)));
       const unit = (inner-bothWidth)/units;
       let x=5,y=5,column=0;
       for (const {id,button,glyph,label} of items) {
@@ -139,19 +140,20 @@ function updateBars(s, values) {
         button.setHidden_(hidden);
         if (hidden) continue;
         const fraction=s.isLong?(id==='region'?0.46:0.54):
-          (english?{region:0.31,full:0.41,long:0.28}:{region:0.28,full:0.36,long:0.36})[id];
+          (latin?{region:0.31,full:0.41,long:0.28}:{region:0.28,full:0.36,long:0.36})[id];
         if (split && column++===4) { x=5; y+=height; }
         const width = split?inner/4:top?(id==='cancel'?44:(inner-44)*fraction):
           id==='both'?bothWidth:unit;
         button.setFrame_([x,y,width,height]);
         const selected = top && id===(full?'full':'region');
-        const tint = id==='both'?[0.04,0.48,0.98,1]:selected?[1,1,1,0.21]:null;
+        const tint = s.pin && id==='pin'?[1,.231,.188,1]:id==='both'?[0.04,0.48,0.98,1]:selected?[1,1,1,0.21]:null;
         button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
         if (top) optional(button,'setSelected:',selected);
-        const compact=top && id!=='cancel' && w<(english?317:284);
-        const wrap=id==='both' && width<(english?67:54);
+        const compact=top && id!=='cancel' && w<(language==='ja'?350:latin?317:284);
+        const wrap=id==='both' && width<(latin?67:54);
         if (id==='both') {
-          label.setText_(wrap?(english?'Save +\nCopy':language==='zh-Hans'?'保存\n并复制':'儲存\n並複製'):tr('儲存並複製'));
+          const wrapped={en:'Save +\nCopy',es:'Guardar\ny copiar',ja:'保存＋\nコピー',ko:'저장 및\n복사','zh-Hans':'保存\n并复制'};
+          label.setText_(wrap?(wrapped[language]||'儲存\n並複製'):tr('儲存並複製'));
           optional(label,'setNumberOfLines:',wrap?2:1);
         }
         if (glyph) glyph.setHidden_(compact);
@@ -159,7 +161,7 @@ function updateBars(s, values) {
           glyph.setFrame_([(width-19)/2,2,19,19]);
           label.setFrame_([1,22,width-2,31]);
         } else if (glyph && !compact) {
-          const contentWidth=english?(id==='region'?76:id==='long'?65:102):(id==='region'?55:71);
+          const contentWidth=latin?(id==='region'?76:id==='long'?65:102):(id==='region'?55:71);
           const gx = id==='cancel'?(width-20)/2:Math.max(1,(width-contentWidth)/2);
           glyph.setFrame_(top?[gx,12,20,20]:[(width-22)/2,6,22,22]);
           label.setFrame_(top?[gx+22,0,width-2*gx-22,height]:[1,30,width-2,18]);
@@ -182,7 +184,9 @@ function dismiss(s, done) {
     close();
     if (done && enabled && !locked()) done();
   };
-  if (!s.web || s.reduced) { complete(); return; }
+  // The floating image belongs to another window. Close the menu in
+  // one pass so a pending glass animation cannot restore it for a frame.
+  if (s.pin || !s.web || s.reduced) { complete(); return; }
   optional(s.web,'evaluateJavaScript:completionHandler:','window.dismissEditor()',null);
   if (s.bars) for (const group of s.bars.panels) setBarVisibility(group,false,false);
   optional(s.root.view(),'setBackgroundColor:',clear());

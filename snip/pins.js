@@ -39,7 +39,7 @@ function showPin(p) {
   if (!enabled || locked()) return;
   p.win.setHidden_(false);
   p.visible=true;
-  if (!reducedMotion) animate(p.card,'transform.scale',.92,1,.18);
+  if (!p.anchored && !reducedMotion) animate(p.card,'transform.scale',.92,1,.18);
 }
 function stylePin(p) {
   const tap=pref('pinGesture')==='雙擊 / Double tap';
@@ -75,25 +75,28 @@ function layoutPin(p) {
   p.bounds=bounds.join();
   const [iw,ih]=p.size;
   const fit=Math.min((W-20)/iw,(H-32)/ih);
-  const min=Math.min(fit,96/Math.max(iw,ih));
+  const min=Math.min(fit,p.initialZoom,96/Math.max(iw,ih));
   // Let long images grow to a readable width and pan through the clipped
   // photo. Never allocate a screen-sized hit shield or a 15000pt window.
   const readable=Math.min(1,2*W/iw,24*H/ih);
   p.zoom=pinClamp(p.zoom,min,Math.max(3*fit,readable));
   const w=iw*p.zoom,h=ih*p.zoom;
-  const cw=Math.min(w+6,W-12),ch=Math.min(h+6,H-18);
+  const cw=Math.min(w+6,p.anchored?W:W-12),ch=Math.min(h+6,p.anchored?H:H-18);
   // Leave room for two fingers even when a long page looks like a strip.
   const ww=Math.max(68,cw),wh=Math.max(68,ch);
-  const dx=(w+6-ww)/2,dy=(h+6-wh)/2;
-  p.x=pinClamp(p.x,ww/2-Math.max(0,dx),W-ww/2+Math.max(0,dx));
-  p.y=pinClamp(p.y,wh/2-Math.max(0,dy),H-wh/2+Math.max(0,dy));
+  // Keep the photo's center independent of the border and minimum touch
+  // target. At the edges let the border extend inward instead of shifting pixels.
+  const mx=Math.min(w/2,W-w/2),my=Math.min(h/2,H-h/2);
+  p.x=pinClamp(p.x,mx,W-mx);
+  p.y=pinClamp(p.y,my,H-my);
   const x=pinClamp(p.x-ww/2,0,W-ww),y=pinClamp(p.y-wh/2,0,H-wh);
   p.frame=[x,y,ww,wh];
   p.win.setFrame_(p.frame);
-  p.card.setFrame_([(ww-cw)/2,(wh-ch)/2,cw,ch]);
+  const left=pinClamp(p.x-x-cw/2,0,ww-cw),top=pinClamp(p.y-y-ch/2,0,wh-ch);
+  p.card.setFrame_([left,top,cw,ch]);
   for (const band of p.bands) band.setFrame_([0,0,cw,ch]);
   p.clip.setFrame_([3,3,cw-6,ch-6]);
-  p.photo.setFrame_([p.x-x-(ww-cw)/2-3-w/2,p.y-y-(wh-ch)/2-3-h/2,w,h]);
+  p.photo.setFrame_([p.x-x-left-3-w/2,p.y-y-top-3-h/2,w,h]);
   const radius=Math.min(15,cw/4,ch/4);
   p.card.layer().setCornerRadius_(radius);
   p.clip.layer().setCornerRadius_(Math.max(0,radius-3));
@@ -137,8 +140,12 @@ function placePin(s,image,job) {
   if (pins.size>=4 || [...pins].reduce((sum,p)=>sum+p.pixels,pixels)>24000000) throw Error('limit');
   if (!EditorController) throw Error();
   const [,,W,H]=screen.bounds(),[w,h]=size;
-  const zoom=Math.min(1/Number(image.scale()),W*.58/w,H*.46/h);
-  const p={size,pixels,image,isLong:s.isLong,zoom,x:W/2+16*pins.size,y:H*.42+24*pins.size,
+  const anchored=!job.full;
+  const [sw,sh]=job.size;
+  const zoom=anchored?Math.min(W/sw,H/sh):Math.min(1/Number(image.scale()),W*.58/w,H*.46/h);
+  const x=anchored?(W-sw*zoom)/2+(job.rect[0]+w/2)*zoom:W/2+16*pins.size;
+  const y=anchored?(H-sh*zoom)/2+(job.rect[1]+h/2)*zoom:H*.42+24*pins.size;
+  const p={size,pixels,image,isLong:s.isLong,anchored,zoom,initialZoom:zoom,x,y,
     bands:[],gestures:[],ready:false,visible:false};
   try {
     p.win=cls('UIWindow').alloc().initWithWindowScene_(activeScene());

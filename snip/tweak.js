@@ -1,6 +1,7 @@
 // One frozen frame per key press. Only the two explicit save actions add a photo.
 (() => {
   'use strict';
+  __UNPACK__
   const editor = __EDITOR__;
   const screen = cls('UIScreen').mainScreen();
   const clear = () => cls('UIColor').clearColor();
@@ -22,14 +23,17 @@
     ['霓虹 / Neon','neon'], ['彩虹 / Rainbow','rainbow'], ['流星 / Comet','comet'],
     ['漣漪 / Ripple','ripple'], ['流動虛線 / Marching Ants','ants']
   ]);
-  const dictionaries={'en':__ENGLISH__,'zh-Hans':__HANS__,'zh-Hant':{}};
-  let language,english,translations;
+  const {keys,...columns}=JSON.parse(unpack(__LANGUAGES__));
+  let language,latin,translations;
   function selectLanguage() {
     const choice=pref('language'),preferred=optional(cls('NSLocale'),'preferredLanguages');
     const locale=String(preferred?.[0]||'zh-Hant').replace(/_/g,'-');
-    const auto=/^zh-(Hans|CN|SG|MY)(-|$)/i.test(locale)?'zh-Hans':/^zh(-|$)/i.test(locale)?'zh-Hant':'en';
+    const auto=/^zh-(Hans|CN|SG|MY)(-|$)/i.test(locale)?'zh-Hans':/^zh(-|$)/i.test(locale)?'zh-Hant':
+      /^(ja|ko|es)(-|$)/i.test(locale)?locale.split('-')[0].toLowerCase():'en';
     language=choice==='English'?'en':choice==='简体中文'?'zh-Hans':choice==='繁體中文'?'zh-Hant':auto;
-    english=language==='en';translations=dictionaries[language];
+    latin=language==='en'||language==='es';
+    const values=columns[language];
+    translations=values?Object.fromEntries(keys.map((key,i)=>[key,values[i]])):{};
   }
   selectLanguage();
   const tr=text=>translations[text]??text;
@@ -134,7 +138,7 @@ __TRANSLATION__
   function toast(message) {
     message=tr(message);
     const [, , w, h] = screen.bounds();
-    const width = Math.min(w - 24, Math.max(180, message.length*(english?9:16)+42));
+    const width = Math.min(w - 24, Math.max(180, message.length*(latin?9:16)+42));
     const s = createWindow([(w-width)/2, h-132, width, 46], 1800);
     s.reduced = reducedMotion;
     s.win.setUserInteractionEnabled_(false);
@@ -439,7 +443,7 @@ __TRANSLATION__
     optional(request,'setPreferBackgroundProcessing:',true);
     const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
     if (Array.isArray(supported)) {
-      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:
+      const order=!language.startsWith('zh')?['en-US','zh-Hant','zh-Hans','ja-JP']:
         language==='zh-Hans'?['zh-Hans','zh-Hant','en-US','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
       const langs = order.filter(lang => supported.includes(lang));
       if (positioned) for (const lang of supported) if (!langs.includes(lang)) langs.push(lang);
@@ -516,7 +520,9 @@ __TRANSLATION__
       if (action==='pin') {
         try {
           const pin=placePin(s,result.image,job);
-          dismiss(s,()=>showPin(pin));
+          // Put the exact crop under the editor before its frozen frame fades.
+          if (pin.anchored) showPin(pin);
+          dismiss(s,()=>{if (!pin.visible) showPin(pin)});
         } catch (e) {
           log('Snip · 釘選失敗');
           resume(s,e.message==='limit'?'請先刪除部分釘選圖片':'無法釘選，請確認已啟用 Stay without jinsb');
