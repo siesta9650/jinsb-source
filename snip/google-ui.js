@@ -56,37 +56,58 @@ async function translationColors(src,rect){
     };
   } catch(_){return null}
 }
+function paintTranslation(ctx,o){
+  const {x,y,w,h,background:[r,g,b],value}=o;
+  const rtl=/^[\s\d\p{P}]*[\u0590-\u08ff]/u.test(value);
+  ctx.save();
+  const room=w+(rtl?0:o.extra);
+  ctx.beginPath();ctx.rect(x,y,room,h);ctx.clip();
+  ctx.fillStyle='rgb('+[r,g,b].join(',')+')';
+  ctx.fillRect(x,y,w,h);
+  const lum=[r,g,b].map(n=>n<11?n/3294.6:((n/255+.055)/1.055)**2.4);
+  ctx.fillStyle=lum[0]*.2126+lum[1]*.7152+lum[2]*.0722>.179?'#000':'#fff';
+  ctx.textBaseline='middle';ctx.direction=rtl?'rtl':'ltr';ctx.textAlign=rtl?'right':'left';
+  const inset=Math.min(Math.floor(w*.05),Math.max(1,Math.floor(h*.08))),width=room-2*inset;
+  const font=px=>'500 '+px+'px -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif';
+  // Choose the largest size that fits, trying a second line for long translations.
+  let best=0,lines=[value];
+  function fit(parts){
+    ctx.font=font(40);
+    const length=Math.max(1,...parts.map(t=>ctx.measureText(t).width));
+    const size=Math.min(h/(parts.length*1.25),width*40/length);
+    if(size>best){best=size;lines=parts}
+  }
+  fit([value]);
+  if(best<h*.42&&h>12&&value.length>3){
+    const chars=Array.from(value),middle=Math.floor(chars.length/2);
+    let split=middle;
+    for(let i=0;i<Math.ceil(middle*.45);i++){
+      if(/\s/.test(chars[middle-i])){split=middle-i;break}
+      if(/\s/.test(chars[middle+i])){split=middle+i;break}
+    }
+    fit([chars.slice(0,split).join('').trim(),chars.slice(split).join('').trim()]);
+  }
+  ctx.font=font(Math.max(1,best));
+  lines.forEach((line,i)=>ctx.fillText(line,rtl?x+w-inset:x+inset,y+(i+.5)*h/lines.length,width));
+  ctx.restore();
+}
+
 (()=>{
   const panel=$('#googlePanel'),select=$('#googleTarget'),status=$('#googleStatus');
-  const source=$('#googleSource'),original=$('#googleOriginal'),count=$('#googleCount');
   const apply=$('#googleApply'),remove=$('#googleUndo');
   let job=null,lastTarget='';
   const report=(text,error=false)=>{status.textContent=tr(text);status.classList.toggle('error',error)};
   const notify=action=>announce('google:'+job.id+':'+action);
   function running(active){
-    source.disabled=select.disabled=remove.disabled=active;
-    apply.disabled=active||!job.blocks.length;
-    apply.setAttribute('aria-busy',String(active));
-    apply.textContent=tr(active?(job.awaiting?'正在辨識文字…':'正在翻譯…'):'翻譯');
+    select.disabled=remove.disabled=apply.disabled=active;
+    apply.textContent=tr(active?'正在翻譯…':'翻譯');
   }
   function ready(){
     running(false);notify('ready');
   }
-  function preview(rows){
-    job.boxes=rows.map(row=>({text:row.text.replace(/[\r\n\u2028\u2029]+/g,' ').trim(),
-      ...translationBox(row.box,job.rect)}));
-    job.blocks=translationBlocks(job.boxes);
-    original.textContent=rows.map(row=>row.text).join('\n')||tr('未辨識到文字，請切換來源語言或重新框選。');
-    original.scrollTop=0;
-    const n=rows.length,p=job.blocks.length;
-    count.textContent=document.documentElement.lang==='en'?
-      n+(n===1?' line':' lines')+' · '+p+(p===1?' paragraph':' paragraphs'):n+' 行 · '+p+' 段';
-    report(!p?'找不到可翻譯的文字':job.cloud?'只傳辨識文字給 Google Cloud，使用你的金鑰，可能計費。':'只將辨識出的文字傳給 Google。圖片留在裝置上。',!p);
-    ready();
-  }
   window.stopGoogle=()=>{
     job?.request?.abort();
-    job=null;panel.hidden=true;original.textContent='';count.textContent='';
+    job=null;panel.hidden=true;
     document.documentElement.classList.remove('translating');
   };
   function close(){
@@ -101,68 +122,26 @@ async function translationColors(src,rect){
     job=data;
     $('#googleTitle').textContent=job.cloud?'Google Cloud':tr('Google 翻譯');
     $('#targetLabel').textContent=tr('目標語言');
-    $('#sourceLabel').textContent=tr('來源語言');
-    $('#originalLabel').textContent=tr('OCR 原文預覽');
-    source.replaceChildren(new Option(tr('自動偵測'),'auto'));
     select.replaceChildren();
-    for(const [name,code] of Object.entries(data.targets)){
-      select.add(new Option(tr(name),code));source.add(new Option(tr(name),code));
-    }
-    source.value=data.source;
+    for(const [name,code] of Object.entries(data.targets))select.add(new Option(tr(name),code));
     select.value=lastTarget||data.target;
     remove.hidden=!markup.hasTranslation();
+    report(job.cloud?'只傳辨識文字給 Google Cloud，使用你的金鑰，可能計費。':'只將辨識出的文字傳給 Google。圖片留在裝置上。');
     document.documentElement.classList.add('translating');
-    panel.hidden=false;
-    preview(data.rows);
-  };
-  source.onchange=()=>{
-    if(!job||source.disabled||job.source===source.value)return;
-    job.awaiting=source.value;
-    running(true);report('正在辨識文字…');
-    notify('source:'+job.awaiting);
-  };
-  window.updateGoogleSource=({id,source:code,rows,error})=>{
-    if(!job||job.id!==id||job.awaiting!==code)return;
-    job.awaiting=null;
-    if(error){source.value=job.source;report(error,true);ready();return}
-    job.source=code;
-    preview(rows);
+    panel.hidden=false;ready();
   };
   apply.onclick=()=>{
     if(!job||apply.disabled||!Object.values(job.targets).includes(select.value))return;
     job.target=lastTarget=select.value;
     running(true);report('正在翻譯…');notify('start');
   };
-
-  // Every input is a paragraph. A response may contain multiple sentences or
-  // embedded newlines. Match echoed source fragments first, as an extra
-  // newline inside a paragraph can coincide with a lost one between blocks.
-  function freeResults(json,paragraphs){
-    const pairs=json?.[0]?.filter(p=>p&&typeof p[0]==='string');
-    if(!pairs?.length)return null;
-    const text=pairs.map(p=>p[0]).join('').trim();
-    if(paragraphs.length===1)return [text];
-    const flat=s=>s.replace(/\s/g,'');
-    let input='',output='';
-    const results=[];
-    for(const [translated,echo] of pairs){
-      if(typeof echo!=='string'||results.length===paragraphs.length)break;
-      input+=flat(echo);output+=translated;
-      if(input===flat(paragraphs[results.length])){
-        results.push(output);input='';output='';
-      }
-    }
-    if(results.length===paragraphs.length && results.join('').trim()===text)return results;
-    return text.split(/\r?\n/);
-  }
   // These requests carry text only. No screenshots, API keys in URLs, cookies,
   // third-party proxies, automatic retries or paid fallback on a free request.
-  async function request(paragraphs,from,target,key,signal){
+  async function request(lines,target,key,signal){
     const cloud=!!key;
     const url=cloud?'https://translation.googleapis.com/language/translate/v2':
-      'https://translate.googleapis.com/translate_a/single?client=gtx&sl='+encodeURIComponent(from)+'&dt=t&tl='+encodeURIComponent(target);
-    const body=cloud?JSON.stringify({q:paragraphs,target,format:'text',source:from==='auto'?undefined:from}):
-      new URLSearchParams({q:paragraphs.join('\n')});
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl='+encodeURIComponent(target);
+    const body=cloud?JSON.stringify({q:lines,target,format:'text'}):new URLSearchParams({q:lines.join('\n')});
     const headers=cloud?{'Content-Type':'application/json','X-Goog-Api-Key':key}:{};
     const res=await fetch(url,{method:'POST',body,headers,signal,credentials:'omit',
       redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
@@ -170,16 +149,23 @@ async function translationColors(src,rect){
     if(cloud&&[400,401,403].includes(res.status))throw Error('key');
     if(!res.ok)throw Error('network');
     const json=await res.json();
-    const output=cloud?json?.data?.translations?.map(t=>t.translatedText):freeResults(json,paragraphs);
-    if(output?.length!==paragraphs.length || output.some(t=>typeof t!=='string'||!t.trim()||t.length>12000))
+    let output;
+    if(cloud)output=json?.data?.translations?.map(t=>t.translatedText);
+    else {
+      const pairs=json?.[0]?.filter(p=>p&&typeof p[0]==='string');
+      output=pairs?.map(p=>p[0]).join('').trim().split(/\r?\n/);
+      if(output?.length!==lines.length && pairs?.length===lines.length &&
+        pairs.every((p,i)=>p[1]?.trim()===lines[i]))output=pairs.map(p=>p[0]);
+    }
+    if(output?.length!==lines.length || output.some(t=>typeof t!=='string'||!t.trim()||t.length>12000))
       throw Error('mismatch');
-    return output.map(t=>t.trim().replace(/\r\n?/g,'\n').replace(/\n+/g,'\n').replace(/[^\S\n]+/g,' '));
+    return output.map(t=>t.trim().replace(/\s+/g,' '));
   }
-  function batches(blocks){
+  function batches(rows){
     const groups=[],seen=new Set();
     let size=0;
-    for(const block of blocks){
-      const line=block.text;
+    for(const row of rows){
+      const line=row.text;
       if(seen.has(line))continue;
       if(line.length>4000)throw Error('large');
       if(!groups.length||size+line.length>4000||groups.at(-1).length>=96){
@@ -191,27 +177,25 @@ async function translationColors(src,rect){
   }
   window.runGoogle=async({id,key})=>{
     const data=job;
-    if(!data||data.id!==id||data.awaiting||data.request||data.cloud!==!!key||!apply.disabled)return;
+    if(!data||data.id!==id||data.request||data.cloud!==!!key||!apply.disabled)return;
     const controller=data.request=new AbortController();
     const timer=setTimeout(()=>controller.abort(),40000);
     try {
-      const {boxes,blocks}=data;
-      if(!blocks.length)throw Error('empty');
-      const groups=batches(blocks),translated=new Map();
+      const boxes=data.rows.map(row=>({text:row.text.replace(/[\r\n\u2028\u2029]+/g,' ').trim(),
+        ...translationBox(row.box,data.rect)}));
+      const rows=boxes.filter(o=>o.w>1&&o.h>1&&/\p{L}/u.test(o.text));
+      if(!rows.length)throw Error('empty');
+      const groups=batches(rows),translated=new Map();
       for(let i=0;i<groups.length;i++){
         if(data!==job||controller.signal.aborted)throw Error();
         if(groups.length>1)report(tr('正在翻譯…')+' '+(i+1)+' / '+groups.length);
-        const values=await request(groups[i],data.source,data.target,key,controller.signal);
+        const values=await request(groups[i],data.target,key,controller.signal);
         groups[i].forEach((source,j)=>translated.set(source,values[j]));
       }
       const colors=await translationColors(data.swatch,data.rect);
       if(data!==job||leaving||controller.signal.aborted)throw Error();
-      const ctx=document.createElement('canvas').getContext('2d');
-      const overlay=blocks.flatMap(block=>{
-        const strips=block.rows.map(({x,y,w,h})=>({x,y,w,h,
-          ...(colors?colors({x,y,w,h},boxes):{background:[32,37,47],extra:0})}));
-        return layoutTranslation(ctx,strips,translated.get(block.text));
-      });
+      const overlay=rows.map(o=>({type:'translation',x:o.x,y:o.y,w:o.w,h:o.h,
+        ...(colors?colors(o,boxes):{background:[32,37,47],extra:0}),value:translated.get(o.text)}));
       try {markup.applyTranslation(overlay)}catch(_){throw Error('draw')}
       close();
     } catch(e) {
@@ -220,7 +204,7 @@ async function translationColors(src,rect){
       const reason=controller.signal.aborted?'翻譯逾時，請再試一次':({
         limited:'Google 暫時限制請求，請稍後再試或在設定切換翻譯服務。',
         key:'請檢查 Cloud 金鑰、API 權限與帳單設定。',
-        mismatch:'無法對應譯文段落，請縮小選區再試。',
+        mismatch:'譯文與原文行數不符，請縮小選區再試。',
         large:'文字過多，請縮小選區',
         empty:'找不到可翻譯的文字',
         draw:'無法套用譯文，請縮小選區'

@@ -20,12 +20,12 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
-                   captureMode,translateEngine='Google Translate',translateSource,translateTarget='繁體中文',googleCloudKey='',boxes,
+                   captureMode,frameStyle,translateEngine='Google Translate',translateTarget='繁體中文',googleCloudKey='',boxes,
                    presentation='service',nativeMarkup=null,windowDelay=120,setup}={}){
   const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
-    ocr:[],strings:[],lines,captureMode,translateEngine,translateSource,translateTarget,googleCloudKey,boxes,
+    ocr:[],strings:[],lines,captureMode,frameStyle,translateEngine,translateTarget,googleCloudKey,boxes,
     keys:[],displayed:null,orientation:0,attempts:[],draws:[],blocks:0};
   s.tick=ms=>{
     const end=s.t+ms;
@@ -511,7 +511,7 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
 }
 const trigger='三按側鍵 / Triple-click';
 assert.equal(pkg.name,'Screen Snip');
-assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','saveSound','translateEngine','translateSource','translateTarget','googleCloudKey']);
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','frameStyle','saveSound','translateEngine','translateTarget','googleCloudKey']);
 const captureMode=pkg.prefs.find(p=>p.key==='captureMode');
 assert.deepEqual(captureMode.options,['區域 / Region','全螢幕 / Full screen','長截圖 / Scroll']);
 assert.equal(captureMode.default,captureMode.options[0]);

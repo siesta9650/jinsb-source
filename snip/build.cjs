@@ -10,8 +10,9 @@ const targets = {
 
 function editorHTML() {
   return read('editor.html')
+    .replace('/*__FRAME_CSS__*/', () => read('frame.css'))
     .replace('/*__TEXT_UI__*/', () => read('text-ui.js'))
-    .replace('/*__GOOGLE_UI__*/', () => read('translation-layout.js')+'\n'+read('google-ui.js'))
+    .replace('/*__GOOGLE_UI__*/', () => read('google-ui.js'))
     .replace('/*__MARKUP__*/', () => read('markup.js'));
 }
 function scrollHTML() {
@@ -21,8 +22,6 @@ function compile() {
   const pkg = JSON.parse(read('package.json'));
   const target=pkg.prefs.find(p=>p.key==='translateTarget');
   if (target.options.join()!==Object.keys(targets).join() || !targets[target.default]) throw Error('Translation languages differ');
-  const source=pkg.prefs.find(p=>p.key==='translateSource');
-  if(source.options.join()!==[source.default,...target.options].join()) throw Error('Source languages differ');
   const html = editorHTML();
   new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   const scroll=scrollHTML();

@@ -1,0 +1,49 @@
+/* The frame is a sibling of the cropped ink canvas. Its geometry follows
+   #box directly, without a drawing loop or changes to the selection bounds. */
+#box[data-frame=neon]{--blue:#ff74f5}
+#box[data-frame=rainbow]{--blue:#927fff}
+#box[data-frame=comet]{--blue:#ffbd58}
+#box[data-frame=ripple]{--blue:#60ffca}
+#box[data-frame=ants]{--blue:#222732}
+#frameArt,#frameArt>:is(rect,g){display:none}
+#frameArt{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke-width:2.8;pointer-events:none}
+#stage.full #frameArt{inset:1.5px;width:calc(100% - 3px);height:calc(100% - 3px)}
+:root:not(.marking) #stage #box:is([data-frame=rainbow],[data-frame=comet],[data-frame=ants]){
+  outline:none;box-shadow:0 0 0 2.5px #0006,inset 0 0 0 2.5px #0005
+}
+:root:not(.marking) #box:is([data-frame=rainbow],[data-frame=comet],[data-frame=ants]) #frameArt,
+[data-frame=rainbow] #frameArt .rainbow,[data-frame=comet] #frameArt .comet,[data-frame=ants] #frameArt .ants{display:block}
+/* Leave a crisp edge under each glow, including when the outside of the
+   selection is clipped by the screen. Handles are always above the effect. */
+:root:not(.marking) #stage #box[data-frame=neon]{
+  color:#ff42dc;outline:1.5px solid #fff5ff;
+  box-shadow:0 0 3px 3px currentColor,0 0 13px 2px currentColor,
+    inset 0 0 0 1px white,inset 0 0 5px 2px currentColor,inset 0 0 13px currentColor
+}
+:root:not(.marking) #box[data-frame=neon] i{border-color:currentColor}
+:root:not(.marking) #box[data-frame=ripple]::before{
+  content:"";position:absolute;inset:0;pointer-events:none;box-shadow:0 0 0 5px #43eac634,inset 0 0 0 4px #43eac631
+}
+@keyframes neonLight{0%,100%{color:#ff42dc}36%{color:#ae60ff}65%{color:#22dfff}}
+@keyframes rainbowFlow{
+  0%,100%{stop-color:#ff539b}16.67%{stop-color:#ffbf50}33.33%{stop-color:#80f782}
+  50%{stop-color:#29edff}66.67%{stop-color:#7187ff}83.33%{stop-color:#e275ff}
+}
+@keyframes cometOrbit{to{stroke-dashoffset:-500}}
+@keyframes rippleOut{
+  0%{box-shadow:0 0 0 1px #4effcfbb,inset 0 0 0 1px #4effcf88}
+  85%,100%{box-shadow:0 0 0 13px #4effcf00,inset 0 0 0 8px #4effcf00}
+}
+@keyframes marchingAnts{to{stroke-dashoffset:-14}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not(.marking) #box[data-frame=neon]{animation:neonLight 3.8s ease-in-out infinite}
+  [data-frame=rainbow] #spectrum stop{animation:rainbowFlow 4.8s linear infinite}
+  [data-frame=rainbow] #spectrum stop:nth-child(2){animation-delay:-.8s}
+  [data-frame=rainbow] #spectrum stop:nth-child(3){animation-delay:-1.6s}
+  [data-frame=rainbow] #spectrum stop:nth-child(4){animation-delay:-2.4s}
+  [data-frame=rainbow] #spectrum stop:nth-child(5){animation-delay:-3.2s}
+  [data-frame=rainbow] #spectrum stop:nth-child(6){animation-delay:-4s}
+  [data-frame=comet] .comet rect:not(:first-child){animation:cometOrbit 2.2s linear infinite}
+  [data-frame=ripple]::before{animation:rippleOut 1.75s ease-out infinite}
+  [data-frame=ants] .ants rect:last-child{animation:marchingAnts .72s linear infinite}
+}

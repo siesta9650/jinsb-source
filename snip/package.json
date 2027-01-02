@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "author": "ting",
   "section": "Utilities",
   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google translations, annotate, pixelate, extract text, save, copy, or share.",
@@ -27,6 +27,13 @@
       "default": "區域 / Region",
       "options": ["區域 / Region", "全螢幕 / Full screen", "長截圖 / Scroll"]
     },
+    {
+      "kind": "choice",
+      "key": "frameStyle",
+      "title": "截圖外框效果 / Selection border",
+      "default": "預設 / Default",
+      "options": ["預設 / Default", "霓虹 / Neon", "彩虹 / Rainbow", "流星 / Comet", "漣漪 / Ripple", "流動虛線 / Marching Ants"]
+    },
     { "kind": "switch", "key": "saveSound", "title": "截圖音效 / Screenshot sound", "default": true },
     {
       "kind": "choice",
@@ -34,13 +41,6 @@
       "title": "翻譯服務 / Translator",
       "default": "Google Translate",
       "options": ["Google Translate", "Google Cloud"]
-    },
-    {
-      "kind": "choice",
-      "key": "translateSource",
-      "title": "來源語言 / Translate from",
-      "default": "自動偵測 / Auto",
-      "options": ["自動偵測 / Auto", "繁體中文", "简体中文", "English", "日本語", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "ไทย", "Tiếng Việt", "Bahasa Indonesia", "Bahasa Melayu", "العربية"]
     },
     {
       "kind": "choice",
