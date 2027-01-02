@@ -8,6 +8,10 @@ const targets = {
   'ไทย':'th', 'Tiếng Việt':'vi', 'Bahasa Indonesia':'id', 'Bahasa Melayu':'ms', 'العربية':'ar'
 };
 
+// jinsb 2.6.0 falls back to the app above 192 KiB. Strip indentation and
+// comment-only lines from the shipped scripts. Preserve statement boundaries.
+const compact=text=>text.split('\n').map(line=>line.trimStart())
+  .filter(line=>line && !line.startsWith('//')).join('\n');
 function editorHTML() {
   return read('editor.html')
     .replace('/*__FRAME_CSS__*/', () => read('frame.css'))
@@ -22,9 +26,9 @@ function compile() {
   const pkg = JSON.parse(read('package.json'));
   const target=pkg.prefs.find(p=>p.key==='translateTarget');
   if (target.options.join()!==Object.keys(targets).join() || !targets[target.default]) throw Error('Translation languages differ');
-  const html = editorHTML();
+  const html = compact(editorHTML());
   new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
-  const scroll=scrollHTML();
+  const scroll=compact(scrollHTML());
   new Script(scroll.match(/<script>([\s\S]*?)<\/script>/)[1]);
   pkg.script = read('tweak.js').replace('__VERSION__', pkg.version)
     .replace('__HANS__', () => JSON.stringify(JSON.parse(read('zh-Hans.json'))))
@@ -45,6 +49,10 @@ function compile() {
       .map(file=>read(file).trim().replace(/^/gm,'  ')).join('\n'))
     .replace('__TARGETS__', () => JSON.stringify(targets))
     .replace('__EDITOR__', () => JSON.stringify(html));
+  pkg.script=compact(pkg.script);
+  new Script(pkg.script);
+  const bytes=Buffer.byteLength(pkg.script,'utf8');
+  if (bytes>192*1024) throw Error('Screen Snip exceeds the jinsb 2.6.0 resident script limit ('+bytes+' bytes)');
   return pkg;
 }
 if (require.main === module) require('../source.cjs')(compile());

@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.7.0",
+   "version": "0.7.1",
    "author": "ting",
    "section": "Utilities",
    "description": "框選、全螢幕或手動拼接長截圖。可釘選、拖曳與縮放。支援 有道、DeepSeek、Google、DeepL、Microsoft 與 OpenAI 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。相機控制觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Pin, drag and zoom. Overlay Youdao, DeepSeek, Google, DeepL, Microsoft or OpenAI translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Camera Control support is experimental and untested on hardware.",
-   "file": "packages/com.ting.snip-0.7.0.json",
-   "sha256": "b74338741893f5cafecf6a746678563f4fd38bb30d2037e3e5cb9fce65c85e17",
+   "file": "packages/com.ting.snip-0.7.1.json",
+   "sha256": "f108c40ba067f8b2d8d2f4b17ae447a7f0b9b20eb1a9b4598e5fcb482b4335df",
    "icon": "icons/com.ting.snip.png"
   }
  ]

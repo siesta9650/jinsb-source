@@ -149,15 +149,7 @@ html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
 }
 #actions.split:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr)}
 #actions.split button{width:100%}
-html[data-pinned=yes] main{background:#080e1d40}
-html[data-pinned=yes] #actions{background:linear-gradient(145deg,#93a5bc42,#29334655),#10192870;-webkit-backdrop-filter:blur(28px) saturate(165%);backdrop-filter:blur(28px) saturate(165%);box-shadow:0 10px 32px #0004,inset 0 1px 1px #ffffff65,inset 0 -1px 1px #ffffff25}
 html[data-pinned=yes] :is(#stage,#modes,#tools){opacity:0;pointer-events:none}
-html[data-pinned=yes] #actions{padding:10px;gap:6px;white-space:normal;border-radius:29px}
-html[data-pinned=yes] #actions button{height:68px;border-radius:19px;font-size:12px;text-align:center;gap:6px;min-width:0}
-html[data-pinned=yes] #actions #both{min-width:0}
-html[data-pinned=yes] #actions #pin{color:#ff8983;background:#ff5c581c}
-html[data-pinned=yes] #actions #cancel{margin:0;background:#ffffff14}
-html[data-pinned=yes] #cancel:after{display:none}
 </style>
 <main><div id="stage">
 <div id="mask"><div id="shade" hidden><canvas id="ink" hidden></canvas><div id="textBox" hidden></div></div></div>
@@ -259,7 +251,8 @@ if(document.documentElement.lang!=='zh-Hant'){
 }
 const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('#actions'), modes=$('#modes'), ocr=$('#ocr');
 const pin=$('#pin'),pinned=document.documentElement.dataset.pinned==='yes';
-let updatingPin=false;
+let updatingPin=false,pinFrame=/*__PIN_FRAME__*/[];
+window.movePinMenu=frame=>{pinFrame=frame;draw()};
 const save=$('#save'), both=$('#both'), translation=$('#translate');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
@@ -291,7 +284,7 @@ function bounds(el){
 function sync(force=false){
   if(busy||leaving||textInput.pending())return;
   const r=stage.getBoundingClientRect(),values=[r.x,r.y,r.width,r.height];
-  if(native()||reduce.matches)values.push(...bounds(modes),...bounds(bar),+full,+reduce.matches);
+  if(native()||reduce.matches)values.push(...bounds(modes),...bounds(bar),+reset.hidden,+reduce.matches);
   const data=(markup.waiting()?'mosaic:':'layout:')+values.join(',');
   if(force||lastLayout!==data){lastLayout=data;announce(data)}
 }
@@ -307,16 +300,29 @@ function layout(){
 function draw(){
   paint();sync();
 }
+function stripY(top,bottom,height,minY,maxY,dock){
+  const below=bottom+14,above=top-14-height,limit=maxY-height;
+  return dock?limit:below<=limit?Math.max(minY,below):above>=minY?above:limit;
+}
 function paint(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
+  // A pin uses the region strip. On small screens use the seven-action
+  // full-screen strip and let a tap outside it dismiss the menu.
+  const compact=pinned?innerWidth<362:full;
+  const barWidth=Math.min(innerWidth,compact?350:424,Math.max(compact?318:362,safe.width));
+  bar.style.width=barWidth+'px';
+  bar.classList.toggle('split',!compact&&barWidth<362);
+  bar.classList.toggle('tight',barWidth<(compact?356:406));
+  reset.hidden=compact;
+  const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   if(pinned){
     bar.hidden=false;tools.hidden=modes.hidden=true;
-    bar.classList.add('split');
-    bar.style.width=Math.min(safe.width,370)+'px';
-    const x=safe.left+(safe.width-bar.offsetWidth)/2,y=safe.top+(safe.height-bar.offsetHeight)/2;
+    const [left,top,w,h]=pinFrame,bottom=top+h;
+    const x=barWidth>safe.width?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth);
+    const y=stripY(top,bottom,bar.offsetHeight,safe.top,safe.bottom,false);
     place(bar,x,y);output.hidden=!message;output.textContent=message;
-    place(output,(innerWidth-output.offsetWidth)/2,y-output.offsetHeight-10);
-    for(const b of bar.children)b.disabled=busy&&b.id!=='cancel';
+    place(output,cx(output),y-output.offsetHeight-10<safe.top?y+bar.offsetHeight+9:y-output.offsetHeight-10);
+    for(const b of bar.children)b.disabled=busy&&b!==reset;
     markup.align(stage.offsetWidth,stage.offsetHeight);
     return;
   }
@@ -329,16 +335,9 @@ function paint(){
   bar.hidden=!!drag||!ok||marking;
   tools.hidden=!!drag||!ok;
   for(const button of tools.children)button.disabled=busy;
-  reset.hidden=full;
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
-  // Use two rows where eight 44pt targets cannot fit.
-  const barWidth=Math.min(innerWidth,full?350:424,Math.max(full?318:362,safe.width));
-  bar.style.width=barWidth+'px';
-  bar.classList.toggle('split',!full&&barWidth<362);
-  bar.classList.toggle('tight',barWidth<(full?356:406));
   for(const b of [share,reset,copy,pin,ocr,translation,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
-  const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
   tools.style.width=(wide?274:barWidth)+'px';
@@ -363,9 +362,8 @@ function paint(){
   }else place(modes,cx(modes),modeY);
   const minY=drag||dockLow?safe.top:safe.top+modes.offsetHeight+16;
   const maxY=dockLow?safe.bottom-modes.offsetHeight-10:safe.bottom;
-  const below=bottom+14, above=top-14-groupH;
-  const atBottom=maxY-groupH;
-  const by=full?atBottom:below<=atBottom?Math.max(minY,below):above>=minY?above:atBottom;
+  const above=top-14-groupH;
+  const by=stripY(top,bottom,groupH,minY,maxY,full);
   const ox=full?cx(output):clamp(left,safe.left,safe.right-output.offsetWidth);
   let oy=top-output.offsetHeight-13;
   if(full||(!drag&&by===above))oy=by-output.offsetHeight-9;
@@ -447,10 +445,10 @@ if(pinned){
   pin.title=tr('刪除');
   pin.lastChild.textContent=tr('刪除');
   pin.querySelector('path').setAttribute('d','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7');
-  reset.hidden=true;
-  $('#cancel').append(tr('取消'));
-  bar.prepend(pin);
-  bar.append($('#cancel'));
+  reset.title=reset.lastChild.textContent=tr('取消');
+  reset.setAttribute('aria-label',tr('取消'));
+  reset.querySelector('path').setAttribute('d','m5 5 14 14M19 5 5 19');
+  reset.onclick=()=>$('#cancel').click();
   $('main').onclick=e=>{if(!busy&&e.target===$('main'))$('#cancel').click()};
 }
 for(const b of [copy,share,pin,ocr,translation,save,both]) b.onclick=()=>{

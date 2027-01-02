@@ -28,7 +28,7 @@ function toolPressed(owner, orig, button) {
   if (!s || !s.web || s.leaving || !s.bars || locked()) return;
   const item = tools[Number(button.tag())-1];
   if (!item || !optional(owner,'isEqual:',s.root)) return;
-  if (item[0] === 'cancel') { dismiss(s); return; }
+  if (item[0] === 'cancel' || (s.pin && item[0]==='reset')) { dismiss(s); return; }
   if (s.busy) return;
   if (!s.reduced) animate(button,'transform.scale',0.91,1,0.16);
   s.web.evaluateJavaScript_completionHandler_('window.tool('+JSON.stringify(item[0])+')',null);
@@ -55,15 +55,15 @@ function makeBars(s) {
       }
       const group = {panel,top,items:[],shown:false,serial:0};
       panels.push(group);
-      const order=s.pin?['pin','share','ocr','translate','copy','save','both','cancel'].map(id=>tools.findIndex(t=>t[0]===id)):
-        tools.map((_,i)=>i).filter(i=>top?i<4:i>=4);
-      for (const i of order) {
-        const [id,title,symbol] = s.pin&&tools[i][0]==='pin'?['pin','刪除','trash']:tools[i];
+      for (let i=top?0:4;i<(top?4:tools.length);i++) {
+        const action=tools[i];
+        const [id,title,symbol] = s.pin && action[0]==='reset'?['reset','取消','xmark']:
+          s.pin && action[0]==='pin'?['pin','刪除','trash']:action;
         if (s.isLong && id==='long') continue;
         const name=tr(s.isLong && id==='full'?'長圖':title);
         const button = cls('UIButton').buttonWithType_(0);
         button.setTag_(i+1);
-        button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'?tr('重新框選'):name);
+        button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'&&!s.pin?tr('重新框選'):name);
         button.setIsAccessibilityElement_(true);
         button.layer().setCornerRadius_(top?22:21);
         optional(button.layer(),'setCornerCurve:','continuous');
@@ -80,7 +80,7 @@ function makeBars(s) {
           button.addSubview_(glyph);
         }
         const label = cls('UILabel').alloc().initWithFrame_([0,0,1,1]);
-        label.setText_(id==='cancel' && !s.pin ? (glyph?'':'×') : name);
+        label.setText_(id==='cancel' ? (glyph?'':'×') : name);
         label.setTextAlignment_(1);
         label.setTextColor_(cls('UIColor').whiteColor());
         label.setFont_(cls('UIFont').boldSystemFontOfSize_(top?15:12));
@@ -128,26 +128,6 @@ function updateBars(s, values) {
       if (w<=0 || h<=0) { setBarVisibility(group,false,s.reduced); continue; }
       if (w>s.frame[2]+1 || h>s.frame[3]+1) throw Error('invalid frame');
       panel.setFrame_(frame);
-      if (s.pin) {
-        const width=(w-38)/4,height=(h-26)/2;
-        for (let i=0;i<items.length;i++) {
-          const {id,button,label,glyph}=items[i];
-          const x=10+(i%4)*(width+6),y=10+Math.floor(i/4)*(height+6);
-          button.setFrame_([x,y,width,height]);
-          const tint=id==='both'?[.04,.48,.98,.94]:id==='pin'?[1,.2,.22,.17]:id==='cancel'?[1,1,1,.09]:null;
-          button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
-          if (id==='pin') {
-            const red=cls('UIColor').colorWithRed_green_blue_alpha_(1,.54,.51,1);
-            label.setTextColor_(red);
-            if(glyph)glyph.setTintColor_(red);
-          }
-          if (glyph) glyph.setFrame_([(width-22)/2,10,22,22]);
-          label.setFrame_(glyph?[2,33,width-4,height-36]:[2,0,width-4,height]);
-          optional(label,'setNumberOfLines:',2);
-        }
-        setBarVisibility(group,true,s.reduced);
-        continue;
-      }
       const inner = w-10, split=!top && !full && inner<8*44;
       const height = (h-10)/(split?2:1);
       const units=items.length-(full?2:1); // exclude Save + Copy and the hidden reset button

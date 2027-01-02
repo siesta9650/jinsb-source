@@ -215,6 +215,7 @@ __TRANSLATION__
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
       .replace('__CONNECT__',googleOrigin(s.translator))
       .replace('__LONG__',isLong?'yes':'no')
+      .replace('/*__PIN_FRAME__*/[]',()=>JSON.stringify(pin?.frame||[]))
       .replace('__PINNED__',pin?'yes':'no')
       .replace('__FULL__',full?'yes':'no')
       .replace('__FRAME__',frameStyles.get(pref('frameStyle')) || 'default')
@@ -559,6 +560,10 @@ __TRANSLATION__
         s.frame = frame;
         s.win.setFrame_(frame);
         s.web.setFrame_(frame);
+        if (s.pin) {
+          layoutPin(s.pin);
+          googleCall(s,'movePinMenu',s.pin.frame);
+        }
         fitImage(s);
       }
       if (s.google) { checkGoogle(s); return; }

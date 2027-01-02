@@ -127,13 +127,22 @@ for(const action of ['ocr','share','save','both','cancel']){
 for(const material of ['glass','blur']){
   const s=run({material,locale:'zh-Hans-CN'});s.begin();
   assert.equal(s.buttons[6].label,'钉图');
+  s.action('layout:0,0,393,852,75,60,243,54,12,358,370,64,0,1');
+  const frames=s.buttons.slice(-8).map(b=>b.frame);
   const p=pin(s);open(s,p);assert.match(s.html,/data-tools="native"/);
-  s.action('layout:0,0,393,852,0,0,0,0,12,358,370,162,1,1');
+  s.action('layout:0,0,393,852,0,0,0,0,12,358,370,64,0,1');
   const buttons=s.buttons.slice(-8);
   assert.equal(s.panels.at(-1).effect,material);assert(!s.panels.at(-1).hidden);
-  assert.deepEqual(buttons.map(b=>b.label),['删除','分享','OCR 识别文字','翻译','复制','保存','保存并复制','取消']);
+  assert.deepEqual(buttons.map(b=>b.label),['取消','分享','删除','OCR 识别文字','翻译','复制','保存','保存并复制']);
+  assert.deepEqual(buttons.map(b=>b.frame),frames);
+  assert.equal(new Set(buttons.map(b=>b.frame[1])).size,1);
   for(const b of buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
-  buttons[4].tap();assert.equal(s.returns.at(-1),'window.tool("copy")');
-  buttons[7].tap();assert(!s.visible&&!p.hidden);
+  s.action('layout:0,0,320,568,0,0,0,0,1,252,318,64,1,1');
+  assert(buttons[0].hidden);
+  for(const b of buttons.slice(1))assert(b.frame[2]>=44 && b.frame[1]===5 && b.frame[0]+b.frame[2]<=313);
+  s.action('layout:0,0,393,852,0,0,0,0,12,358,370,64,0,1');
+  assert(!buttons[0].hidden);
+  buttons[5].tap();assert.equal(s.returns.at(-1),'window.tool("copy")');
+  buttons[0].tap();assert(!s.visible&&!p.hidden);
 }
 console.log('PASS multiple pins, drag, pinch, gesture settings, markup, original pixels, full/long sizing, menu exports, cleanup and overlay hiding');

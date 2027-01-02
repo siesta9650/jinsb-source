@@ -88,7 +88,8 @@ function layoutPin(p) {
   p.x=pinClamp(p.x,ww/2-Math.max(0,dx),W-ww/2+Math.max(0,dx));
   p.y=pinClamp(p.y,wh/2-Math.max(0,dy),H-wh/2+Math.max(0,dy));
   const x=pinClamp(p.x-ww/2,0,W-ww),y=pinClamp(p.y-wh/2,0,H-wh);
-  p.win.setFrame_([x,y,ww,wh]);
+  p.frame=[x,y,ww,wh];
+  p.win.setFrame_(p.frame);
   p.card.setFrame_([(ww-cw)/2,(wh-ch)/2,cw,ch]);
   for (const band of p.bands) band.setFrame_([0,0,cw,ch]);
   p.clip.setFrame_([3,3,cw-6,ch-6]);
