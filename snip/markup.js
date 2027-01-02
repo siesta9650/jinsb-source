@@ -207,6 +207,7 @@ const markup=(()=>{
   $('#editText').onclick=()=>{if(selected>=0&&!stroke)write(items[selected],selected)};
   $('#deleteText').onclick=()=>{if(selected>=0&&!stroke)keep(items.filter((_,i)=>i!==selected))};
   function render(o){
+    if(o.type==='translation'){paintTranslation(ctx,o);return}
     if(o.type==='mosaic'){mask(o);return}
     const line=o.size*unit;
     ctx.lineCap=ctx.lineJoin='round';
@@ -234,7 +235,7 @@ const markup=(()=>{
     }else ctx.ellipse(o.x+o.w/2,o.y+o.h/2,o.w/2,o.h/2,0,0,Math.PI*2);
     ctx.stroke();
   }
-  function redraw(){
+  function redraw(original=false){
     painted=false;
     if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0}
     if(!bounds)return;
@@ -246,7 +247,10 @@ const markup=(()=>{
       }
       ctx.setTransform(1,0,0,1,-bounds.x,-bounds.y);
       ctx.clearRect(bounds.x,bounds.y,bounds.w,bounds.h);
-      items.forEach((o,i)=>render(stroke?.moving&&selected===i?current:o));
+      items.forEach((o,i)=>{
+        if(original===true && o.type==='translation')return;
+        render(stroke?.moving&&selected===i?current:o);
+      });
       if(current&&!stroke.moving)render(current);
       painted=true;
     }
@@ -316,6 +320,23 @@ const markup=(()=>{
     items=[];undo=[];redo=[];selected=-1;bounds=null;
     canvas.hidden=textBox.hidden=true;canvas.width=canvas.height=1;
   }
+  // A translation is one undo step. A new translation replaces only the
+  // translated lines touched by this selection, preserving other annotations.
+  function inSelection(o){
+    return o.type==='translation' && o.x<sel.x+sel.w && o.x+o.w>sel.x &&
+      o.y<sel.y+sel.h && o.y+o.h>sel.y;
+  }
+  function applyTranslation(lines){
+    const before=items;
+    const next=items.filter(o=>!inSelection(o)).concat(lines);
+    try {
+      items=next;
+      redraw();
+      if(lines.length && (!painted||ctx.isContextLost?.()))throw Error();
+    } catch(err) {items=before;redraw();throw err}
+    undo.push(before);if(undo.length>64)undo.shift();
+    redo=[];selected=-1;refresh(false);
+  }
 
   // Send pixels, never DOM or raw text. The native handler and polling bridge
   // consume the same packet. A failed transfer cannot fall back to a bare crop.
@@ -339,13 +360,19 @@ const markup=(()=>{
   };
   function send(action,rect){
     const header=action+':'+rect.join(',');
-    if(!items.length){announce(header);return}
+    // Re-translate the source text, retaining masks and all hand-drawn marks.
+    const original=action==='translate' && items.some(o=>o.type==='translation');
+    if(!items.length||(original && items.every(o=>o.type==='translation'))){announce(header);return}
     try{
       if(!thumbnail&&items.some(o=>o.type==='mosaic')){
         window.resumeEditor('請點馬賽克重新載入後再試');return;
       }
       if(!painted||ctx.isContextLost?.()||canvas.hidden||canvas.width!==sel.w||canvas.height!==sel.h)throw Error();
-      const png=canvas.toDataURL('image/png');
+      let png;
+      try {
+        if(original)redraw(true);
+        png=canvas.toDataURL('image/png');
+      } finally {if(original)redraw()}
       if(!png.startsWith('data:image/png;base64,iVBOR')||png.length+header.length>8388608)throw Error();
       const id=++seq;
       transfer={id,packet:header+':'+png.slice(22),next:0};
@@ -359,5 +386,6 @@ const markup=(()=>{
       window.nextInk(id,0);
     }catch(_){window.resumeEditor('無法輸出標註，請再試一次')}
   }
-  return {active:()=>!!mode,hasInk:()=>items.length>0,waiting:()=>pending,fit,align,start,move,end,interrupt,reset,send,clearTransfer};
+  return {active:()=>!!mode,hasInk:()=>items.length>0,hasTranslation:()=>items.some(inSelection),
+    applyTranslation,waiting:()=>pending,fit,align,start,move,end,interrupt,reset,send,clearTransfer};
 })();

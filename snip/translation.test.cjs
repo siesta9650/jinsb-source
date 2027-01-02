@@ -5,7 +5,7 @@ const lines=['  日本語  ', ' ', 'private "text" <&> 😀'];
 const text='日本語\nprivate "text" <&> 😀';
 const noop=()=>{};
 function host(mode='normal',options={}) {
-  return simulate({material:'glass',lines,...options,setup(s,classes,objc){
+  return simulate({material:'glass',translateEngine:'iOS Translate',translateTarget:'日本語',lines,...options,setup(s,classes,objc){
     const root=classes.UIViewController.alloc().init();
     root.presentViewController_animated_completion_=sheet=>{
       if (mode==='ignored' || (sheet.native && mode==='timeout')) return;
@@ -14,7 +14,9 @@ function host(mode='normal',options={}) {
     };
     const make=methods=>({alloc:()=>methods});
     classes.NSAttributedString=make({initWithString_:source=>({source})});
+    classes.NSLocale.localeWithLocaleIdentifier_=v=>({language:v});
     const translate=objc({native:true,setText_:v=>s.source=v.source,setIsSourceEditable_:v=>s.editable=v,
+      setTargetLocale_:v=>s.locale=v.language,
       setModalPresentationStyle_:v=>s.style=v});
     const type=objc({...make({init:()=>translate}),isAvailable:()=>mode!=='unavailable'});
     if (mode==='load') {
@@ -50,6 +52,7 @@ for (const full of [true,false]) {
   const area=full?'0,0,1179,2556':'10,20,450,220';
   s.action('translate:'+area);
   assert(s.presented?.native);
+  assert.equal(s.locale,'ja');assert.match(s.html,/connect-src 'none'/);
   if (full) assert.match(s.path,/TranslationUIServices.framework$/);
   assert.equal(s.source,text);assert.equal(s.editable,false);assert.equal(s.style,1);
   assert.equal(s.windowLevel,0);

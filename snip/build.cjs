@@ -2,10 +2,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Script } = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\r\n/g, '\n');
+const targets = {
+  '繁體中文':'zh-TW', '简体中文':'zh-CN', English:'en', '日本語':'ja', '한국어':'ko',
+  'Français':'fr', Deutsch:'de', 'Español':'es', Italiano:'it', 'Português':'pt', 'Русский':'ru',
+  'ไทย':'th', 'Tiếng Việt':'vi', 'Bahasa Indonesia':'id', 'Bahasa Melayu':'ms', 'العربية':'ar'
+};
 
 function editorHTML() {
   return read('editor.html')
     .replace('/*__TEXT_UI__*/', () => read('text-ui.js'))
+    .replace('/*__GOOGLE_UI__*/', () => read('google-ui.js'))
     .replace('/*__MARKUP__*/', () => read('markup.js'));
 }
 function scrollHTML() {
@@ -13,6 +19,8 @@ function scrollHTML() {
 }
 function compile() {
   const pkg = JSON.parse(read('package.json'));
+  const target=pkg.prefs.find(p=>p.key==='translateTarget');
+  if (target.options.join()!==Object.keys(targets).join() || !targets[target.default]) throw Error('Translation languages differ');
   const html = editorHTML();
   new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   const scroll=scrollHTML();
@@ -29,6 +37,7 @@ function compile() {
     .replace('__INK__', () => read('ink.js').trim().replace(/^/gm,'  '))
     .replace('__TEXT_INPUT__', () => read('text-input.js').trim().replace(/^/gm,'  '))
     .replace('__TRANSLATION__', () => read('translation.js').trim().replace(/^/gm,'  '))
+    .replace('__TARGETS__', () => JSON.stringify(targets))
     .replace('__EDITOR__', () => JSON.stringify(html));
   return pkg;
 }

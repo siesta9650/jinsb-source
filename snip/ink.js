@@ -72,17 +72,16 @@ function composite(crop, overlay, rect) {
   layer = layer.imageByApplyingTransform_([w/iw,0,0,h/ih,x,y]);
   return layer.imageByCompositingOverImage_(crop).imageByCroppingToRect_(rect);
 }
-function mosaicPreview(s) {
-  // Do not expose a full-size copy or use the clipboard for intermediate pixels.
-  const [w,h] = s.size, k = Math.min(1,192/Math.max(w,h));
+// Small local color samples for mosaics and translated text backgrounds.
+function previewPNG(image,w,h,k,limit) {
   const width = Math.max(1,Math.round(w*k)), height = Math.max(1,Math.round(h*k));
   let data = null, src = '';
   try {
-    data = drawBitmap({bitmap:s.input},[0,0,width,height],width,height,1,null,true);
+    data = drawBitmap({bitmap:image},[0,0,width,height],width,height,1,null,true);
   } catch (_) {}
   try {
     if (!data) {
-      const ci = imageSource(s.input,true).source;
+      const ci = imageSource(image,true).source;
       const [x,y,iw,ih] = ci.extent(), sx = width/iw, sy = height/ih;
       const mini = ci.imageByApplyingTransform_([sx,0,0,sy,-x*sx,-y*sy]);
       const ctx = cls('CIContext');
@@ -91,11 +90,16 @@ function mosaicPreview(s) {
       data = ctx.contextWithOptions_(null).PNGRepresentationOfImage_format_colorSpace_options_(
         mini.imageByCroppingToRect_([0,0,width,height]),24,space,{});
     }
-    if (data && data.length() && data.length() <= 256*1024) {
+    if (data && data.length() && data.length() <= limit) {
       const encoded = data.base64EncodedStringWithOptions_(0);
       if (encoded) src = 'data:image/png;base64,'+encoded;
     }
   } catch (_) {}
+  return src;
+}
+function mosaicPreview(s) {
+  const [w,h]=s.size;
+  const src=previewPNG(s.input,w,h,Math.min(1,192/Math.max(w,h)),256*1024);
   if (!src) log('Snip · 馬賽克縮圖無法建立');
   s.web.evaluateJavaScript_completionHandler_('window.loadMosaic('+JSON.stringify(src)+')',null);
 }

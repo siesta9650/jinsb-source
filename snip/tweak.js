@@ -61,6 +61,7 @@ __TRANSLATION__
     if (poll) { poll(); poll = null; }
     if (!s) return;
     if (s.translation) closeTranslation(s);
+    if (s.google) stopGoogle(s);
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
@@ -162,6 +163,7 @@ __TRANSLATION__
     const wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
     const s = createWindow(frame, Infinity, 'editor');
+    s.translator=translator();
     s.isLong=isLong;
     s.origin=frame.join();
     s.started = now();
@@ -195,6 +197,7 @@ __TRANSLATION__
     view.addSubview_(web);
     s.bars = makeBars(s);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
+      .replace('__CONNECT__',googleOrigin(s.translator))
       .replace('__LONG__',isLong?'yes':'no')
       .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
       .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
@@ -400,7 +403,7 @@ __TRANSLATION__
 
   // Vision receives only a materialized crop. Do not put the source or an
   // intermediate image on the pasteboard, even temporarily.
-  function recognize(image) {
+  function recognize(image,positioned=false) {
     if (!cls('VNRecognizeTextRequest') || !cls('VNImageRequestHandler')) {
       const bundle = optional(cls('NSBundle'),'bundleWithPath:','/System/Library/Frameworks/Vision.framework');
       optional(bundle,'load');
@@ -418,6 +421,7 @@ __TRANSLATION__
     if (Array.isArray(supported)) {
       const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
       const langs = order.filter(lang => supported.includes(lang));
+      if (positioned) for (const lang of supported) if (!langs.includes(lang)) langs.push(lang);
       if (langs.length) optional(request,'setRecognitionLanguages:',langs);
     }
     optional(request,'setAutomaticallyDetectsLanguage:',true);
@@ -427,9 +431,15 @@ __TRANSLATION__
     for (const item of request.results() || []) {
       const candidates = item.topCandidates_(1);
       const text = candidates && candidates[0] && candidates[0].string();
-      if (typeof text === 'string' && text.trim()) lines.push(text.trim());
+      if (typeof text !== 'string' || !text.trim()) continue;
+      if (!positioned) lines.push(text.trim());
+      else {
+        const box=optional(item,'boundingBox');
+        if (Array.isArray(box) && box.length===4 && box.every(Number.isFinite) && box[2]>0 && box[3]>0)
+          lines.push({text:text.trim(),box});
+      }
     }
-    return lines.join('\n');
+    return positioned?lines:lines.join('\n');
   }
   function resume(s, message) {
     if (session !== s || s.leaving) return;
@@ -462,16 +472,18 @@ __TRANSLATION__
         return;
       }
       if (action === 'ocr' || action === 'translate') {
+        const google=action==='translate' && s.translator!=='ios';
         let text;
-        try { text = recognize(result.image); }
+        try { text = recognize(result.image,google); }
         catch (_) {
           log('Snip · Vision 辨識失敗');
           resume(s,'辨識失敗，請再試一次');
           return;
         }
-        if (!text) { resume(s,'找不到文字，請重新框選'); return; }
+        if (!text.length) { resume(s,'找不到文字，請重新框選'); return; }
         after(0.05, () => {
           if (!stillEditing(s)) return;
+          if (google) { offerGoogle(s,text,rect,result.image); return; }
           if (action === 'translate') { presentTranslation(s,text); return; }
           try { cls('UIPasteboard').generalPasteboard().setString_(text); }
           catch (_) { resume(s,'無法複製文字'); return; }
@@ -521,6 +533,7 @@ __TRANSLATION__
         fitImage(s);
       }
       if (s.translation) { checkTranslation(s); return; }
+      if (s.google) { checkGoogle(s); return; }
       if (!s.ready && now() - s.started > 6000) { fail('框選介面載入逾時'); return; }
       const title = s.web.title();
       if (!title || title === s.last) return;

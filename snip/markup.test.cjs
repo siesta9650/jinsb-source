@@ -10,7 +10,7 @@ const decodeInk=encoded=>{
   return {width,height,ink:data};
 };
 function preview({size:[width,height]}){
-  assert.equal(height,192);
+  assert(height===192 || (width<=320 && height<=1536));
   const png=new PNG({width,height});
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     png.data.set([x*2,y,157,255],4*(y*width+x));
@@ -160,7 +160,8 @@ async function screen(browser,width,height,full){
     const out=s.ocr[0]||(s.photos[0]||s.writes[0]||s.shares[0]).data;
     assert.deepEqual([out.width,out.height],[w,h]);
     assert.deepEqual(out.first,rect.slice(0,2));
-    assert.deepEqual(s.draws.at(-1),[0,0,w,h]);
+    // Google takes a small local color sample after rendering the OCR input.
+    assert.deepEqual(s.draws.at(action==='translate'?-2:-1),[0,0,w,h]);
     assert(out.ink.equals(ink),'export must use preview pixels');
     await page.evaluate(()=>window.resumeEditor(''));
   }
