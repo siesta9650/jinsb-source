@@ -55,6 +55,8 @@ __TRANSLATION__
         'snipCloseMarkup:':['v24@0:8@16',closeMarkup],
         'snipShareMarkup:':['v24@0:8@16',shareMarkup],
         'userContentController:didReceiveScriptMessage:':['v32@0:8@16@24',receiveInk],
+        'URLSession:dataTask:didReceiveData:':['v40@0:8@16@24@32',deepLData],
+        'URLSession:task:didCompleteWithError:':['v40@0:8@16@24@32',deepLComplete],
         'snipImage:didFinishSavingWithError:contextInfo:':['v40@0:8@16@24^v32',photoCompleted]
       });
     } catch (_) {}

@@ -1,10 +1,10 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "author": "ting",
   "section": "Utilities",
-  "description": "框選、全螢幕或手動拼接長截圖。支援 Google 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google translations, annotate, pixelate, extract text, save, copy, or share.",
+  "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share.",
   "prefs": [
     {
       "kind": "choice",
@@ -40,8 +40,9 @@
       "key": "translateEngine",
       "title": "翻譯服務 / Translator",
       "default": "Google Translate",
-      "options": ["Google Translate", "Google Cloud"]
+      "options": ["Google Translate", "Google Cloud", "DeepL"]
     },
+    { "kind": "switch", "key": "askTranslateTarget", "title": "每次詢問目標語言 / Ask for target language", "default": true },
     {
       "kind": "choice",
       "key": "translateTarget",
@@ -50,7 +51,8 @@
       "options": ["繁體中文", "简体中文", "English", "日本語", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "ไทย", "Tiếng Việt", "Bahasa Indonesia", "Bahasa Melayu", "العربية"]
     },
     { "kind": "text", "key": "googleCloudKey", "title": "Cloud API Key", "default": "" },
-    { "kind": "note", "key": "translation", "title": "Google Translate 免金鑰，可能限流。Google 模式只傳辨識文字。選 Google Cloud 才會使用金鑰，可能計費。金鑰以明文存在本機設定，請限制為 Translation API。\nGoogle Translate needs no key and may be rate limited. Only recognized text is sent. Only Google Cloud uses the key and may incur charges. Restrict the key to Translation API. It is stored in plain text in local settings." },
+    { "kind": "text", "key": "deeplKey", "title": "DeepL API Key (Free / Pro)", "default": "" },
+    { "kind": "note", "key": "translation", "title": "關閉詢問後，點「翻譯」會直接將選區辨識文字和上下文送到指定服務，使用設定的目標語言。圖片留在本機。Google Translate 免金鑰，可能限流。Google Cloud 與 DeepL 需自備金鑰，可能計費。金鑰以明文存在本機設定。\nWith Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text." },
     { "kind": "note", "key": "save", "title": "Snip 成功存入「照片」才播放音效。原生截圖設定不變。OCR 只複製文字。\nSnip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text." },
     { "kind": "note", "key": "how", "title": "截圖鍵模式取代原生截圖。三按模式保留原生截圖，解鎖後接手側邊鍵快速鍵。引導使用模式中仍可三按退出。\nScreenshot replaces the iOS capture action. Triple-click keeps it and takes over the side button shortcut while unlocked. You can still triple-click to exit Guided Access." },
     { "kind": "note", "key": "markup", "title": "長截圖請先選起點再點「開始」。往下捲半頁，停穩後點「接圖」，最後點「完成」。若 iOS 無法預覽原尺寸，原生編輯器會改用等比例縮圖，儲存和複製仍保留原尺寸。\nFor scrolling screenshots, tap Start at your starting point. Scroll half a screen, pause and tap Add. Tap Done to review. If iOS cannot preview the full size, the system editor uses a scaled copy. Snip saves and copies the original resolution." }

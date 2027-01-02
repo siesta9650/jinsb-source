@@ -111,7 +111,7 @@ async function scenario(browser,mode){
     assert.equal(call.url.origin+call.url.pathname,cloud?'https://translation.googleapis.com/language/translate/v2':'https://translate.googleapis.com/translate_a/single');
     assert(!call.url.href.includes(key)&&!call.url.searchParams.has('q'));
     assert.equal(call.key,cloud?key:undefined);
-    if(cloud)assert.deepEqual(JSON.parse(call.body),{q:lines.slice(0,2),format:'text',target:'zh-TW'});
+    if(cloud)assert.deepEqual(JSON.parse(call.body),{q:lines.slice(0,3),format:'text',target:'zh-TW'});
     else {
       assert.equal(call.url.searchParams.get('tl'),'zh-TW');
       const params=new URLSearchParams(call.body);
@@ -119,7 +119,8 @@ async function scenario(browser,mode){
       sent.push(...params.get('q').split('\n'));
     }
   }
-  if(!cloud)assert.deepEqual(sent,long?lines.slice(0,2).concat(extra):Array(3).fill(lines.slice(0,2)).flat());
+  if(long)assert.deepEqual(sent.sort(),lines.slice(0,3).concat(extra).sort());
+  else if(!cloud)assert.deepEqual(sent,Array(3).fill(lines.slice(0,3)).flat());
   assert(await page.locator('#googlePanel').isHidden());
   assert(s.panels.slice(-2).every(p=>!p.hidden));nothingWritten(s);
   const encoded=await page.locator('#ink').evaluate(c=>c.toDataURL().split(',')[1]);
