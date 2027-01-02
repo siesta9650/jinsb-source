@@ -40,6 +40,12 @@ function suppressOverlays(pending,own=null) {
   const local=optional(embedded,'windows') || optional(optional(own,'windowScene'),'windows') || optional(app,'windows');
   const windows=new Set([...(Array.isArray(visible)?visible:[]),...(Array.isArray(local)?local:[])]);
   const saved=pending.overlays=[];
+  for (const p of pins) {
+    if (p.visible && optional(p.win,'alpha')>0) {
+      saved.push({win:p.win,alpha:p.win.alpha()});
+      p.win.setAlpha_(0);
+    }
+  }
   for (const win of windows) {
     if (!isFloatingOverlay(win,own,plain,pass)) continue;
     const alpha=optional(win,'alpha');

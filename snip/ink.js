@@ -51,7 +51,7 @@ function acceptChunk(s, title) {
 }
 function acceptInk(s, id, packet) {
   if (!Number.isSafeInteger(id) || id <= (s.lastInk || 0)) return;
-  const head = /^(copy|share|save|both|ocr|translate):(\d+,\d+,\d+,\d+):/.exec(packet);
+  const head = /^(copy|share|save|both|ocr|translate|pin):(\d+,\d+,\d+,\d+):/.exec(packet);
   if (!head) throw Error();
   const rect = head[2].split(',').map(Number);
   const png = packet.slice(head[0].length);

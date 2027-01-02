@@ -1,7 +1,7 @@
-// DeepL rejects browser-origin requests. Use an ephemeral native session on
-// the main delegate queue. The personal key never enters the WebView.
-const deepLUnavailable='目前環境無法使用 DeepL，請確認 jinsb 已開啟 Stay without jinsb。';
-const deepLNetwork='無法連上 DeepL，請稍後再試。';
+// Native providers share an ephemeral session, scoped to the selected endpoint.
+// All delegates use the main queue. The personal key stays out of WebKit.
+const deepLUnavailable='目前環境無法使用此服務，請確認 jinsb 已開啟 Stay without jinsb。';
+const deepLNetwork='無法連上翻譯服務，請稍後再試。';
 const deepLMismatch='譯文與原文行數不符，請縮小選區再試。';
 function deepLTarget(code) {
   return ({'zh-TW':'ZH-HANT','zh-CN':'ZH-HANS',en:'EN-US',pt:'PT-PT'})[code] || code.toUpperCase();
@@ -25,12 +25,14 @@ function deepLResult(s,error) {
 }
 function startDeepL(s,target) {
   const g=s.google;
-  const key=String(pref('deeplKey')||'').trim();
-  if (!/^[A-Za-z0-9_-]+(:fx)?$/.test(key)) { stopGoogle(s,'DeepL 金鑰無效，請檢查設定。');return; }
+  const engine=s.translator,key=providerKey(engine),region=azureRegion(engine);
+  if ((providers[engine].key && !/^[A-Za-z0-9_-]+(:fx)?$/.test(key)) || !/^[a-z0-9-]{0,60}$/.test(region)) {
+    stopGoogle(s,'金鑰或區域無效，請檢查設定。');return;
+  }
   if (!EditorController || !cls('NSURLSession') || !cls('NSJSONSerialization')) {
     stopGoogle(s,deepLUnavailable);return;
   }
-  const d=g.deepL={target:deepLTarget(target),index:0,values:g.plan.lines.map(()=>null)};
+  const d=g.deepL={engine,key,region,target,index:0,values:g.plan.lines.map(()=>null)};
   try {
     const config=cls('NSURLSessionConfiguration').ephemeralSessionConfiguration();
     config.setHTTPShouldSetCookies_(false);
@@ -40,9 +42,7 @@ function startDeepL(s,target) {
     d.client=cls('NSURLSession').sessionWithConfiguration_delegate_delegateQueue_(
       config,s.root,cls('NSOperationQueue').mainQueue());
     if (!d.client) throw Error();
-    d.url=cls('NSURL').URLWithString_(key.endsWith(':fx')?
-      'https://api-free.deepl.com/v2/translate':'https://api.deepl.com/v2/translate');
-    d.key=key;
+    d.url=cls('NSURL').URLWithString_(providerURL(d));
     sendDeepLBatch(s);
   } catch (_) { deepLResult(s,deepLUnavailable); }
 }
@@ -50,13 +50,12 @@ function sendDeepLBatch(s) {
   const g=s.google,d=g?.deepL;
   if (!stillEditing(s) || !d || g!==s.google) return;
   const plan=g.plan,batch=plan.batches[d.index];
-  if (translator()!=='deepl' || String(pref('deeplKey')||'').trim()!==d.key) {
+  if (translator()!==d.engine || providerKey(d.engine)!==d.key || azureRegion(d.engine)!==d.region) {
     stopGoogle(s,'設定已變更，請重新截圖');return;
   }
   if (/:close$|:cancel$/.test(s.web.title())) { stopGoogle(s);return; }
   d.ids=batch.parts.flat();
-  const payload={text:d.ids.map(id=>plan.lines[id].text),target_lang:d.target,
-    context:batch.contexts.join('\n\n'),preserve_formatting:true};
+  const {payload,headers}=providerRequest(d,plan,batch);
   const body=cls('NSJSONSerialization').dataWithJSONObject_options_error_(payload,0,null);
   if (!body || !body.length() || body.length()>128*1024) {
     deepLResult(s,'文字過多，請縮小選區');return;
@@ -64,7 +63,7 @@ function sendDeepLBatch(s) {
   const req=cls('NSMutableURLRequest').requestWithURL_(d.url);
   req.setHTTPMethod_('POST');
   req.setValue_forHTTPHeaderField_('application/json','Content-Type');
-  req.setValue_forHTTPHeaderField_('DeepL-Auth-Key '+d.key,'Authorization');
+  for (const [name,value] of Object.entries(headers)) req.setValue_forHTTPHeaderField_(value,name);
   req.setHTTPBody_(body);
   d.data=cls('NSMutableData').data();
   d.task=d.client.dataTaskWithRequest_(req);
@@ -97,18 +96,23 @@ function deepLComplete(owner,orig,client,task,error) {
     if (error) { deepLResult(s,Number(optional(error,'code'))===-1001?'翻譯逾時，請再試一次':deepLNetwork);return; }
     const status=Number(task.response().statusCode());
     if (status!==200) {
+      if(d.engine!=='deepl') {
+        const denied=[401,403].includes(status),limited=[429,402].includes(status);
+        deepLResult(s,limited?'請求受限或額度不足，請稍後再試。':
+          denied&&d.key?'金鑰或區域無效，請檢查設定。':deepLNetwork);return;
+      }
       const reason={400:'DeepL 無法處理這段文字或目標語言。',401:'DeepL 金鑰無效，請檢查設定。',
         403:'DeepL 金鑰無效，請檢查設定。',413:'文字過多，請縮小選區',
         429:'DeepL 暫時限制請求，請稍後再試。',456:'DeepL 翻譯額度已用完。'};
       deepLResult(s,reason[status]||deepLNetwork);return;
     }
     const result=cls('NSJSONSerialization').JSONObjectWithData_options_error_(d.data,0,null);
-    const rows=result?.translations;
+    const rows=providerLines(d,g.plan,g.plan.batches[d.index],result);
     if (!Array.isArray(rows) || rows.length!==d.ids.length ||
-        rows.some(r=>typeof r?.text!=='string'||!r.text.trim()||r.text.length>12000)) {
+        rows.some(r=>typeof r!=='string'||!r.trim()||r.length>12000)) {
       deepLResult(s,deepLMismatch);return;
     }
-    d.ids.forEach((id,i)=>{d.values[id]=rows[i].text.trim().replace(/\s+/g,' ');});
+    d.ids.forEach((id,i)=>{d.values[id]=rows[i].trim().replace(/\s+/g,' ');});
     if (++d.index<g.plan.batches.length) sendDeepLBatch(s);
     else deepLResult(s,null);
   } catch (_) { deepLResult(s,deepLNetwork); }

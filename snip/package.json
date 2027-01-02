@@ -1,17 +1,17 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.11",
+  "version": "0.7.0",
   "author": "ting",
   "section": "Utilities",
-  "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。相機控制觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Camera Control support is experimental and untested on hardware.",
+  "description": "框選、全螢幕或手動拼接長截圖。可釘選、拖曳與縮放。支援 有道、DeepSeek、Google、DeepL、Microsoft 與 OpenAI 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。相機控制觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Pin, drag and zoom. Overlay Youdao, DeepSeek, Google, DeepL, Microsoft or OpenAI translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Camera Control support is experimental and untested on hardware.",
   "prefs": [
     {
       "kind": "choice",
       "key": "language",
       "title": "語言 / Language",
       "default": "自動 / Auto",
-      "options": ["自動 / Auto", "繁體中文", "English"]
+      "options": ["自動 / Auto", "繁體中文", "简体中文", "English"]
     },
     {
       "kind": "choice",
@@ -41,13 +41,28 @@
       "default": "預設 / Default",
       "options": ["預設 / Default", "霓虹 / Neon", "彩虹 / Rainbow", "流星 / Comet", "漣漪 / Ripple", "流動虛線 / Marching Ants"]
     },
+    {
+      "kind": "choice",
+      "key": "pinGesture",
+      "title": "釘選選單 / Pin menu",
+      "default": "長按 / Long press",
+      "options": ["長按 / Long press", "雙擊 / Double tap"]
+    },
+    {
+      "kind": "choice",
+      "key": "pinStyle",
+      "title": "釘選外框效果 / Pin border",
+      "default": "白框 / White",
+      "options": ["白框 / White", "呼吸 / Pulse", "霓虹 / Neon", "彩虹 / Rainbow"]
+    },
+    { "kind": "note", "key": "pinned", "title": "釘選不儲存。最多 4 張，合計 2,400 萬像素。單指拖曳、雙指縮放，從選單刪除或匯出。鎖定時暫藏，停用插件會清除釘選。\nUp to 4 pins and 24 MP total. Drag with one finger and pinch to resize. Pins are hidden when locked and cleared when disabled. Use the menu to remove or export a pin." },
     { "kind": "switch", "key": "saveSound", "title": "截圖音效 / Screenshot sound", "default": true },
     {
       "kind": "choice",
       "key": "translateEngine",
       "title": "翻譯服務 / Translator",
       "default": "Google Translate",
-      "options": ["Google Translate", "Google Cloud", "DeepL"]
+      "options": ["Google Translate", "Google Cloud", "DeepL", "有道 / Youdao · 咸魚 API", "DeepSeek", "Microsoft Translator", "OpenAI"]
     },
     { "kind": "switch", "key": "askTranslateTarget", "title": "每次詢問目標語言 / Ask for target language", "default": true },
     {
@@ -59,7 +74,12 @@
     },
     { "kind": "text", "key": "googleCloudKey", "title": "Cloud API Key", "default": "" },
     { "kind": "text", "key": "deeplKey", "title": "DeepL API Key (Free / Pro)", "default": "" },
-    { "kind": "note", "key": "translation", "title": "關閉詢問後，點「翻譯」會直接將選區辨識文字和上下文送到指定服務，使用設定的目標語言。圖片留在本機。Google Translate 免金鑰，可能限流。Google Cloud 與 DeepL 需自備金鑰，可能計費。金鑰以明文存在本機設定。\nWith Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text." },
+    { "kind": "text", "key": "deepseekKey", "title": "DeepSeek API Key", "default": "" },
+    { "kind": "text", "key": "azureKey", "title": "Microsoft Translator Key", "default": "" },
+    { "kind": "text", "key": "azureRegion", "title": "Azure 區域 / Region (e.g. eastasia, global)", "default": "" },
+    { "kind": "text", "key": "openAIKey", "title": "OpenAI API Key (GPT-4.1 mini)", "default": "" },
+    { "kind": "note", "key": "youdao", "title": "有道免金鑰，經第三方咸魚 API（apii.xianyuw.cn）傳送辨識文字，可能限流。敏感資料請勿使用。\nYoudao needs no key. Third-party Xianyu API (apii.xianyuw.cn) receives OCR text and may rate-limit requests. Avoid sensitive text." },
+    { "kind": "note", "key": "translation", "title": "關閉詢問後，點「翻譯」會直接將選區辨識文字和上下文送到指定服務，使用設定的目標語言。圖片留在本機。Google Translate 免金鑰，可能限流。Google Cloud、DeepL、DeepSeek、Microsoft 與 OpenAI 需自備金鑰，可能計費。金鑰以明文存在本機設定。\nWith Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud, DeepL, DeepSeek, Microsoft and OpenAI require your own key and may incur charges. Keys are stored locally in plain text." },
     { "kind": "note", "key": "save", "title": "Snip 成功存入「照片」才播放音效。原生截圖設定不變。OCR 只複製文字。\nSnip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text." },
     { "kind": "note", "key": "how", "title": "截圖鍵模式取代原生截圖，其他模式保留原生截圖。解鎖後可三按側鍵、長按動作按鈕或按一下相機控制，依所選模式取代該按鍵的原始動作。引導使用中仍可三按退出。\nScreenshot replaces the iOS screenshot action. Other modes keep it. While unlocked, triple-click the side button, hold the Action button or click Camera Control to capture instead of the selected button’s usual action. Triple-click still exits Guided Access." },
     { "kind": "note", "key": "camera", "title": "相機控制（實驗性）需有實體相機控制鍵。請完整按下，輕觸不觸發。接管後即使鎖定或截圖失敗也不會轉交相機。iPhone 15 和 15 Plus 請使用截圖鍵或三按側鍵。\nCamera Control (experimental) requires a physical Camera Control. Use a full click. Handled clicks do not launch Camera, even when locked or if capture fails. On iPhone 15 and 15 Plus, use Screenshot or Triple-click." },

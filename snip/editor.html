@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant" data-tools="__TOOLS__" data-input="__INPUT__" data-long="__LONG__" data-full="__FULL__">
+<html lang="zh-Hant" data-pinned="__PINNED__" data-tools="__TOOLS__" data-input="__INPUT__" data-long="__LONG__" data-full="__FULL__">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src __CONNECT__; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -147,6 +147,17 @@ html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
   @keyframes reveal{from{opacity:0}}
   @keyframes appear{from{opacity:0;transform:translateY(var(--entry)) scale(.96)}}
 }
+#actions.split:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr)}
+#actions.split button{width:100%}
+html[data-pinned=yes] main{background:#080e1d40}
+html[data-pinned=yes] #actions{background:linear-gradient(145deg,#93a5bc42,#29334655),#10192870;-webkit-backdrop-filter:blur(28px) saturate(165%);backdrop-filter:blur(28px) saturate(165%);box-shadow:0 10px 32px #0004,inset 0 1px 1px #ffffff65,inset 0 -1px 1px #ffffff25}
+html[data-pinned=yes] :is(#stage,#modes,#tools){opacity:0;pointer-events:none}
+html[data-pinned=yes] #actions{padding:10px;gap:6px;white-space:normal;border-radius:29px}
+html[data-pinned=yes] #actions button{height:68px;border-radius:19px;font-size:12px;text-align:center;gap:6px;min-width:0}
+html[data-pinned=yes] #actions #both{min-width:0}
+html[data-pinned=yes] #actions #pin{color:#ff8983;background:#ff5c581c}
+html[data-pinned=yes] #actions #cancel{margin:0;background:#ffffff14}
+html[data-pinned=yes] #cancel:after{display:none}
 </style>
 <main><div id="stage">
 <div id="mask"><div id="shade" hidden><canvas id="ink" hidden></canvas><div id="textBox" hidden></div></div></div>
@@ -183,6 +194,7 @@ html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
 <nav id="actions" aria-label="選區工具" hidden>
 <button id="reset" title="重新框選" aria-label="重新框選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>重選</button>
 <button id="share" title="分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>分享</button>
+<button id="pin" title="釘選"><svg viewBox="0 0 24 24"><path d="m14 3 7 7m-6-6-6 5-4 .5 9.5 9.5.5-4 5-6M10 14l-7 7"/></svg>釘選</button>
 <button id="ocr" title="辨識並複製文字" aria-label="OCR 辨識並複製文字"><svg viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M8 9h8M8 12h8M8 15h5"/></svg>OCR</button>
 <button id="translate" title="翻譯圖片中的文字"><svg viewBox="0 0 24 24"><path d="M2 5h13M8.5 2v3M12 5c-1 5-4 9-10 12M5 8c1.5 3.5 3.5 5.5 6 7m1 6 5-12 5 12m-8-4h6"/></svg>翻譯</button>
 <button id="copy" title="複製圖片"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
@@ -237,7 +249,7 @@ const [W,H]=__SIZE__;
 const words=/*__WORDS__*/{};
 const tr=value=>words[value]??value;
 // Translate only UI text. Never translate annotations or recognized content.
-if(document.documentElement.lang==='en'){
+if(document.documentElement.lang!=='zh-Hant'){
   for(const el of document.querySelectorAll('button,strong,textarea,[aria-label]')){
     for(const attr of ['aria-label','title','placeholder']){
       if(el.hasAttribute(attr))el.setAttribute(attr,tr(el.getAttribute(attr)));
@@ -246,6 +258,8 @@ if(document.documentElement.lang==='en'){
   }
 }
 const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('#actions'), modes=$('#modes'), ocr=$('#ocr');
+const pin=$('#pin'),pinned=document.documentElement.dataset.pinned==='yes';
+let updatingPin=false;
 const save=$('#save'), both=$('#both'), translation=$('#translate');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
@@ -295,6 +309,17 @@ function draw(){
 }
 function paint(){
   const ok=!!(sel&&sel.w&&sel.h), safe=$('#safe').getBoundingClientRect();
+  if(pinned){
+    bar.hidden=false;tools.hidden=modes.hidden=true;
+    bar.classList.add('split');
+    bar.style.width=Math.min(safe.width,370)+'px';
+    const x=safe.left+(safe.width-bar.offsetWidth)/2,y=safe.top+(safe.height-bar.offsetHeight)/2;
+    place(bar,x,y);output.hidden=!message;output.textContent=message;
+    place(output,(innerWidth-output.offsetWidth)/2,y-output.offsetHeight-10);
+    for(const b of bar.children)b.disabled=busy&&b.id!=='cancel';
+    markup.align(stage.offsetWidth,stage.offsetHeight);
+    return;
+  }
   const marking=markup.active(), wide=safe.width>=525 && innerWidth>innerHeight;
   box.hidden=shade.hidden=!ok;
   output.hidden=!ok||marking;
@@ -307,11 +332,12 @@ function paint(){
   reset.hidden=full;
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
-  // Keep the seven region actions at least 44 pt wide on a 320 pt phone.
-  const barWidth=full?Math.min(safe.width,350):Math.min(innerWidth,404,Math.max(318,safe.width));
+  // Use two rows where eight 44pt targets cannot fit.
+  const barWidth=Math.min(innerWidth,full?350:424,Math.max(full?318:362,safe.width));
   bar.style.width=barWidth+'px';
-  bar.classList.toggle('tight',barWidth<(full?308:352));
-  for(const b of [share,reset,copy,ocr,translation,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
+  bar.classList.toggle('split',!full&&barWidth<362);
+  bar.classList.toggle('tight',barWidth<(full?356:406));
+  for(const b of [share,reset,copy,pin,ocr,translation,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
   const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
@@ -357,7 +383,7 @@ function point(e){
 }
 stage.onpointerdown=e=>{
   if(markup.active()){markup.start(e);return}
-  if(busy||full||drag||!e.isPrimary||e.button!==0)return;
+  if(pinned||busy||full||drag||!e.isPrimary||e.button!==0)return;
   message='';
   stage.setPointerCapture(e.pointerId);
   const p=point(e),r=stage.getBoundingClientRect();
@@ -417,14 +443,29 @@ $('#region').onclick=()=>{
   full=false;sel=previous;previous=null;message='';draw();
 };
 reset.onclick=()=>{if(busy||full)return;sel=null;message='';markup.reset();draw()};
-for(const b of [copy,share,ocr,translation,save,both]) b.onclick=()=>{
+if(pinned){
+  pin.title=tr('刪除');
+  pin.lastChild.textContent=tr('刪除');
+  pin.querySelector('path').setAttribute('d','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7');
+  reset.hidden=true;
+  $('#cancel').append(tr('取消'));
+  bar.prepend(pin);
+  bar.append($('#cancel'));
+  $('main').onclick=e=>{if(!busy&&e.target===$('main'))$('#cancel').click()};
+}
+for(const b of [copy,share,pin,ocr,translation,save,both]) b.onclick=()=>{
+  if(pinned&&b===pin){if(!busy){busy=true;announce('removePin')}return}
   if(busy||!sel||drag||markup.active())return;
   busy=true;
-  message=tr(({ocr:'正在辨識文字…',translate:'正在準備翻譯…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id]);
+  message=tr(({pin:'正在釘選…',ocr:'正在辨識文字…',translate:'正在準備翻譯…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id]);
   draw();
   markup.send(b.id,[sel.x,sel.y,sel.w,sel.h]);
 };
-window.resumeEditor=text=>{if(!leaving){markup.clearTransfer();busy=false;message=tr(text);lastLayout='';draw()}};
+window.resumeEditor=text=>{if(!leaving){markup.clearTransfer();busy=false;message=tr(text);lastLayout='';draw();
+  if(updatingPin){
+    updatingPin=false;
+    if(!text){busy=true;markup.send('pin',[0,0,W,H])}
+  }}};
 window.savingHint=text=>{if(!leaving){message=text;draw()}};
 window.showWebTools=()=>{document.documentElement.dataset.tools='web';draw()};
 window.tool=id=>{if(!leaving&&!drag&&!markup.active())document.getElementById(id).click()};

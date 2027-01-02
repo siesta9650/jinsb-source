@@ -2,10 +2,10 @@ const targets=__TARGETS__;
 const targetLanguage=()=>targets[pref('translateTarget')] || 'zh-TW';
 function translator() {
   const value=pref('translateEngine');
-  return value==='DeepL'?'deepl':value==='Google Cloud'?'cloud':'google';
+  return Object.keys(providers).find(k=>providers[k].label===value) || (value==='Google Cloud'?'cloud':'google');
 }
 function googleOrigin(engine) {
-  if (engine==='deepl') return "'none'";
+  if (providers[engine]) return "'none'";
   return engine==='cloud'?'https://translation.googleapis.com/language/translate/v2':
     'https://translate.googleapis.com/translate_a/single';
 }
@@ -19,6 +19,10 @@ function googleCall(s,fn,args) {
 }
 function offerGoogle(s,rows,rect,image) {
   const deepl=s.translator==='deepl';
+  const provider=providers[s.translator];
+  if (!deepl && provider?.key && !providerKey(s.translator)) {
+    resume(s,'請在設定填寫所選服務的 API Key');return;
+  }
   if (deepl && !String(pref('deeplKey')||'').trim()) {
     resume(s,'請先在設定填寫 DeepL API Key');return;
   }
@@ -29,7 +33,7 @@ function offerGoogle(s,rows,rect,image) {
     resume(s,'文字過多，請縮小選區');return;
   }
   try {
-    const plan=translationPlan(rows,rect,deepl);
+    const plan=translationPlan(rows,rect,!!provider,s.translator==='youdao'?1500:4000);
     if (!plan) { resume(s,'文字過多，請縮小選區');return; }
     if (!plan.batches.length) { resume(s,'找不到可翻譯的文字');return; }
     const id=++googleID, w=rect[2], h=rect[3];
@@ -39,7 +43,7 @@ function offerGoogle(s,rows,rect,image) {
     s.google={id,deadline:now()+6000,last:s.web.title(),plan,ask};
     if (s.bars) for (const group of s.bars.panels) setBarVisibility(group,false,s.reduced);
     googleCall(s,'offerGoogle',{id,rows,rect,swatch,targets,target:targetLanguage(),cloud:s.translator==='cloud',
-      deepl,ask,groups:plan.batches.map(b=>b.parts)});
+      deepl,provider:provider&&tr(provider.label),free:s.translator==='youdao',ask,groups:plan.batches.map(b=>b.parts)});
   } catch (_) { stopGoogle(s,'無法開啟翻譯，請再試一次'); }
 }
 function stopGoogle(s,message='') {
@@ -65,7 +69,7 @@ function checkGoogle(s) {
   }
   g.running=true;
   g.deadline=now()+50000;
-  if (s.translator==='deepl') {
+  if (providers[s.translator]) {
     if (!Object.values(targets).includes(cmd[3])) { stopGoogle(s,'無法開啟翻譯，請再試一次');return; }
     startDeepL(s,cmd[3]);return;
   }

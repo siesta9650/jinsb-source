@@ -30,9 +30,9 @@ function install(s,classes,objc){
         const callback=(method,value)=>s.methods['URLSession:'+method][1](root,noop,client,task,value);
         const task=objc({isEqual_:o=>o===task,response:()=>({statusCode:()=>task.status}),
           resume(){s.calls.push({request,task,client,main:q===queue,
-            finish(texts=[],status=200,error=null){
+            finish(texts=[],status=200,error=null,raw=null){
               task.status=status;
-              const json=JSON.stringify({translations:texts.map(text=>({text}))});
+              const json=JSON.stringify(raw??{translations:texts.map(text=>({text}))});
               for(const bytes of [json.slice(0,10),json.slice(10)])
                 callback('dataTask:didReceiveData:',{bytes,length:()=>bytes.length});
               callback('task:didCompleteWithError:',error);
@@ -43,6 +43,7 @@ function install(s,classes,objc){
     return client;
   }};
 }
+if(require.main!==module){module.exports=install;return}
 // Two interleaved columns, a numeric label and the same words in two contexts.
 const lines=['光が届く。','Same','Same','あの夜は','42'];
 const boxes=[[.05,.83,.42,.045],[.54,.89,.41,.045],[.54,.83,.41,.045],[.05,.89,.42,.045],[.05,.77,.42,.045]];

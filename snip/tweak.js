@@ -22,16 +22,17 @@
     ['霓虹 / Neon','neon'], ['彩虹 / Rainbow','rainbow'], ['流星 / Comet','comet'],
     ['漣漪 / Ripple','ripple'], ['流動虛線 / Marching Ants','ants']
   ]);
-  const translations = __ENGLISH__;
-  function wantsEnglish() {
-    const language=pref('language');
-    if (language==='English') return true;
-    if (language==='繁體中文') return false;
-    const system=optional(cls('NSLocale'),'preferredLanguages');
-    return !!(system && system[0] && !/^zh(?:[-_]|$)/i.test(system[0]));
+  const dictionaries={'en':__ENGLISH__,'zh-Hans':__HANS__,'zh-Hant':{}};
+  let language,english,translations;
+  function selectLanguage() {
+    const choice=pref('language'),preferred=optional(cls('NSLocale'),'preferredLanguages');
+    const locale=String(preferred?.[0]||'zh-Hant').replace(/_/g,'-');
+    const auto=/^zh-(Hans|CN|SG|MY)(-|$)/i.test(locale)?'zh-Hans':/^zh(-|$)/i.test(locale)?'zh-Hant':'en';
+    language=choice==='English'?'en':choice==='简体中文'?'zh-Hans':choice==='繁體中文'?'zh-Hant':auto;
+    english=language==='en';translations=dictionaries[language];
   }
-  let english=wantsEnglish();
-  const tr=text=>english ? translations[text]??text : text;
+  selectLanguage();
+  const tr=text=>translations[text]??text;
   function locked() {
     const manager = cls('SBLockScreenManager');
     if (!manager || !manager.respondsToSelector_('sharedInstance')) return true;
@@ -39,6 +40,7 @@
     return !lock || !lock.respondsToSelector_('isUILocked') || !!lock.isUILocked();
   }
 __TOOLBAR__
+__PINS__
 __PHOTOS__
 __PREVIEW__
 __NATIVE_EDIT__
@@ -56,6 +58,9 @@ __TRANSLATION__
       EditorController = newClass('TingSnipEditorController','UIViewController',{
         'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
+        'snipMovePin:':['v24@0:8@16',movePin],
+        'snipScalePin:':['v24@0:8@16',scalePin],
+        'snipMenuPin:':['v24@0:8@16',menuPin],
         'snipTool:':['v24@0:8@16',toolPressed],
         'snipFinishText:':['v24@0:8@16',finishNativeText],
         'snipOpenPreview:':['v24@0:8@16',openPreview],
@@ -104,12 +109,7 @@ __TRANSLATION__
   }
   function createWindow(frame, lifetime, role = 'toast') {
     close();
-    const scenes = cls('UIApplication').sharedApplication().connectedScenes().allObjects();
-    const activeScenes = scenes.filter(s => s.respondsToSelector_('screen') &&
-      s.screen().isEqual_(screen) && Number(s.activationState()) === 0);
-    const scene = activeScenes.find(item=>optional(optional(item,'keyWindow'),'isKeyWindow')) ||
-      activeScenes.find(item=>optional(item,'keyWindow')) || activeScenes[0];
-    if (!scene) throw Error('沒有可用的螢幕視窗');
+    const scene = activeScene();
     const win = cls('UIWindow').alloc().initWithWindowScene_(scene);
     if (!win) throw Error('無法建立視窗');
     const controller = (role === 'editor' && EditorController) || cls('UIViewController');
@@ -164,9 +164,9 @@ __TRANSLATION__
     const k = Math.min(w/iw, h/ih);
     s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
   }
-  function edit(input,isLong=false,full=false) {
+  function edit(input,isLong=false,full=false,pin=null) {
     close();
-    english=wantsEnglish();
+    selectLanguage();
     if (!enabled || locked()) return;
     if (!input) { fail('無法取得畫面'); return; }
     const frame = screen.bounds();
@@ -178,6 +178,7 @@ __TRANSLATION__
     const wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
     const s = createWindow(frame, Infinity, 'editor');
+    s.pin=pin;
     s.translator=translator();
     s.isLong=isLong;
     s.origin=frame.join();
@@ -185,11 +186,11 @@ __TRANSLATION__
     s.input = input;
     s.size = size;
     const view = s.root.view();
-    view.setBackgroundColor_(black());
+    view.setBackgroundColor_(pin?clear():black());
     s.image = cls('UIImageView').alloc().initWithImage_(input);
     s.image.setUserInteractionEnabled_(false);
     fitImage(s);
-    view.addSubview_(s.image);
+    if (!pin) view.addSubview_(s.image);
     s.win.setHidden_(false);
     optional(s.win,'makeKeyWindow');
     optional(s.root,'setNeedsUpdateOfScreenEdgesDeferringSystemGestures');
@@ -214,10 +215,11 @@ __TRANSLATION__
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
       .replace('__CONNECT__',googleOrigin(s.translator))
       .replace('__LONG__',isLong?'yes':'no')
+      .replace('__PINNED__',pin?'yes':'no')
       .replace('__FULL__',full?'yes':'no')
       .replace('__FRAME__',frameStyles.get(pref('frameStyle')) || 'default')
-      .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
-      .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
+      .replace('lang="zh-Hant"','lang="'+language+'"')
+      .replace('/*__WORDS__*/{}',()=>JSON.stringify(translations))
       .replace('__INPUT__',cls('UITextView')?'native':'web')
       .replace('__TOOLS__',s.bars?'native':'web'), null);
   }
@@ -436,7 +438,8 @@ __TRANSLATION__
     optional(request,'setPreferBackgroundProcessing:',true);
     const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
     if (Array.isArray(supported)) {
-      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
+      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:
+        language==='zh-Hans'?['zh-Hans','zh-Hant','en-US','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
       const langs = order.filter(lang => supported.includes(lang));
       if (positioned) for (const lang of supported) if (!langs.includes(lang)) langs.push(lang);
       if (langs.length) optional(request,'setRecognitionLanguages:',langs);
@@ -509,6 +512,16 @@ __TRANSLATION__
         return;
       }
       if (!stillEditing(s)) return;
+      if (action==='pin') {
+        try {
+          const pin=placePin(s,result.image,job);
+          dismiss(s,()=>showPin(pin));
+        } catch (e) {
+          log('Snip · 釘選失敗');
+          resume(s,e.message==='limit'?'請先刪除部分釘選圖片':'無法釘選，請確認已啟用 Stay without jinsb');
+        }
+        return;
+      }
       if (action==='save' || action==='both') {
         savePhoto(s,job,result.image);
         return;
@@ -553,6 +566,9 @@ __TRANSLATION__
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
+      if (s.pin && /^Snip:\d+:removePin$/.test(title) && !s.busy) {
+        removePin(s.pin);dismiss(s);return;
+      }
       if (/^Snip:\d+:long$/.test(title)) {
         if (!s.isLong && !s.busy && !s.text) startScroll(s);
         return;
@@ -564,7 +580,7 @@ __TRANSLATION__
       }
       if (/^Snip:\d+:ink:/.test(title)) { acceptChunk(s,title); return; }
       s.chunks = null;
-      const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|translate|save|both)(?::([\d.,-]+))?$/.exec(title);
+      const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|translate|save|both|pin)(?::([\d.,-]+))?$/.exec(title);
       if (!match) return;
       const action = match[1];
       if (action === 'cancel') { dismiss(s); return; }
@@ -777,11 +793,11 @@ __CAMERA_CONTROL__
     ' 三按 ' + (triple||'無') + ' 快照 ' + shots +
     ' 手勢 ' + edges.map(Number).join('') + ' 繪圖 ' + Number(canDraw));
   if (typeof onPost === 'function') {
-    try { onPost('com.apple.springboard.lockcomplete', close); } catch (_) {}
+    try { onPost('com.apple.springboard.lockcomplete',()=>{ hidePins(); close(); }); } catch (_) {}
   }
   function reportMode() {
     if (!enabled) return;
-    if (!session) english=wantsEnglish();
+    if (!session) selectLanguage();
     const mode=triggerMode();
     if (mode!=='screenshot' && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
       optional(optional(cls('NSBundle'),'bundleWithPath:',
@@ -798,10 +814,10 @@ __CAMERA_CONTROL__
     const detail=mode==='camera' && supported?' · '+cameraRoute:'';
     log('Snip · 觸發方式 '+name+(supported?detail:' · '+reason));
   }
-  onPrefs(reportMode);
+  onPrefs(()=>{ reportMode(); refreshPins(true); });
   function enable(on) {
     enabled = !!on;
-    if (!enabled) close();
+    if (!enabled) { close(); for (const p of [...pins]) removePin(p); }
     else reportMode();
   }
   onSwitch(enable);

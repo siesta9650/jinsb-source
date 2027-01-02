@@ -37,7 +37,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <script>
 'use strict';
 /*__MATCH__*/
-const en=document.documentElement.lang==='en';
+const en=document.documentElement.lang==='en',cn=document.documentElement.lang==='zh-Hans';
 const direct=document.documentElement.dataset.direct==='yes';
 const $=s=>document.querySelector(s);
 const words={
@@ -55,23 +55,29 @@ const words={
   finish:['正在拼接長截圖…','Stitching…'],
   finishFailed:['拼接失敗，請再按完成','Stitch failed. Tap Done']
 };
+const simplified={
+  position:'滚动到想开始的位置',starting:'正在截取第一张…',ready:'向下滚动半页，停稳后点接图',
+  busy:'正在比对重叠区域…',same:'画面没动，请继续向下滚动',overlap:'重叠太少，往回滚动一些',
+  ambiguous:'内容重复，微调后再接图',retry:'接图失败，请重试',limit:'已达长度上限，请点完成',
+  undo:'已撤销，回到上一段再接图',denied:'当前无法截图',finish:'正在拼接长截图…',finishFailed:'拼接失败，请再点完成'
+};
 let seq=0,active=0,blocked=false;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
 $('#done').textContent=en?'Done':'完成';
-$('#region').textContent=en?'Region':'區域';
-$('#full').textContent=en?'Full screen':'全螢幕';
+$('#region').textContent=en?'Region':cn?'区域':'區域';
+$('#full').textContent=en?'Full screen':cn?'全屏':'全螢幕';
 $('#cancel').setAttribute('aria-label',en?'Cancel':'取消');
 $('#undo').setAttribute('aria-label',en?'Undo last page':'移除上一段');
 window.scrollState=(n,height,key,limit=false)=>{
   const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
   blocked=false;
-  $('strong').textContent=initial?(en?'Start point':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
+  $('strong').textContent=initial?(en?'Start point':cn?'选择起点':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+(cn?' 张':' 張'))+' · '+height+' px';
   $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','finishFailed'].includes(key));
-  $('output').textContent=words[key][+en];
+  $('output').textContent=cn?simplified[key]:words[key][+en];
   $('#undo').hidden=$('#done').hidden=initial;
   $('#region').hidden=$('#full').hidden=!initial||!direct;
   $('#region').disabled=$('#full').disabled=busy;
-  $('#add span').textContent=initial?(en?'Start':'開始'):(en?'Add':'接圖');
+  $('#add span').textContent=initial?(en?'Start':cn?'开始':'開始'):(en?'Add':cn?'接图':'接圖');
   $('#undo').disabled=busy||n<=1;
   $('#done').disabled=initial||busy;
   $('#add').disabled=busy||limit;

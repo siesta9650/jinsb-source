@@ -10,7 +10,11 @@ assert(!/shortcuts:|XMLHttpRequest|http:\/\//i.test(pkg.script));
 const urls=pkg.script.match(/https:\/\/[\w./-]+/g);
 assert.deepEqual([...new Set(urls)].sort(),[
   'https://api-free.deepl.com/v2/translate',
+  'https://api.cognitive.microsofttranslator.com/translate',
   'https://api.deepl.com/v2/translate',
+  'https://api.deepseek.com/chat/completions',
+  'https://api.openai.com/v1/chat/completions',
+  'https://apii.xianyuw.cn/api/v1/youdao-translate',
   'https://translate.googleapis.com/translate_a/single',
   'https://translation.googleapis.com/language/translate/v2'
 ]);
@@ -153,7 +157,7 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
   };
   const request=objc({setRecognitionLevel_:v=>s.level=v,setUsesLanguageCorrection_:noop,
     setAutomaticallyDetectsLanguage_:v=>s.auto=v,setPreferBackgroundProcessing_:noop,
-    supportedRecognitionLanguagesAndReturnError_:()=>['zh-Hant','en-US','ja-JP'],
+    supportedRecognitionLanguagesAndReturnError_:()=>['zh-Hant','zh-Hans','en-US','ja-JP'],
     setRecognitionLanguages_:langs=>s.langs=Array.from(langs),
     results:()=>s.lines.map((line,i)=>objc({boundingBox:()=>s.boxes?s.boxes[i]:[.1,.85-i*.08,.5,.06],
       topCandidates_:n=>n===1?[{string:()=>line}]:[]}))});
@@ -476,7 +480,7 @@ for(const snapshotKind of ['wrapper','direct','options'])for(const action of ['c
       assert.deepEqual(s.strings,['第一行\nLine two']);
       assert(!s.log.join('').includes('第一行'));
       assert.equal(s.level,0);assert.equal(s.auto,true);
-      assert.deepEqual(s.langs,['zh-Hant','en-US','ja-JP']);
+      assert.deepEqual(s.langs,['zh-Hant','zh-Hans','en-US','ja-JP']);
     } else if(action==='share'){
       assert.equal(s.presented.image.data,result);s.presented=null;s.tick(150);assert(!s.visible);
     }
@@ -542,7 +546,7 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
 const trigger='三按側鍵 / Triple-click';
 const action='動作按鈕 / Action Button';
 assert.equal(pkg.name,'Screen Snip');
-assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','scrollOverlays','frameStyle','saveSound','translateEngine','askTranslateTarget','translateTarget','googleCloudKey','deeplKey']);
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','scrollOverlays','frameStyle','pinGesture','pinStyle','saveSound','translateEngine','askTranslateTarget','translateTarget','googleCloudKey','deeplKey','deepseekKey','azureKey','azureRegion','openAIKey']);
 const captureMode=pkg.prefs.find(p=>p.key==='captureMode');
 assert.deepEqual(captureMode.options,['區域 / Region','全螢幕 / Full screen','長截圖 / Scroll']);
 assert.equal(captureMode.default,captureMode.options[0]);
@@ -704,16 +708,16 @@ for(const photoResult of ['error','throw','pending']){
 for(const material of ['glass','blur']){
   const s=simulate({renderer:'ok',material});s.begin();
   assert.match(s.html,/data-tools="native"/);
-  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,11);
+  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,12);
   assert(s.panels.every(p=>p.effect===material));
   assert.deepEqual(s.panels[0].frame,[75,60,243,54]);
   assert(s.panels[1].hidden);assert(s.animations.length>0);
   s.action('layout:0,0,393,852,75,60,243,54,10,532,370,64,0,0');
   assert.deepEqual(s.panels[1].frame,[10,532,370,64]);assert(!s.panels[1].hidden);
   for(const b of s.buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
-  for(const id of [1,2,3,5,6,7,8,9,10,11])s.buttons[id-1].tap();
-  assert.deepEqual(s.returns,['region','full','long','reset','share','ocr','translate','copy','save','both'].map(id=>'window.tool("'+id+'")'));
-  s.action('layout:0,0,393,852,75,60,243,54,37,532,318,64,0,0');
+  for(const id of [1,2,3,5,6,7,8,9,10,11,12])s.buttons[id-1].tap();
+  assert.deepEqual(s.returns,['region','full','long','reset','share','pin','ocr','translate','copy','save','both'].map(id=>'window.tool("'+id+'")'));
+  s.action('layout:0,0,393,852,75,60,243,54,37,532,318,118,0,0');
   for(const b of s.buttons.slice(4))assert(b.frame[2]>=44 && b.frame[0]+b.frame[2]<=313);
   s.action('layout:0,0,393,852,0,0,0,0,0,0,0,0,0,0');
   assert(s.panels.every(p=>p.hidden));const count=s.animations.length;

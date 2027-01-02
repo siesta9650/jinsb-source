@@ -15,7 +15,7 @@ function startScroll(editorSession=null) {
   const open=()=>{
     try {
       if (!enabled || locked()) return;
-      english=wantsEnglish();
+      selectLanguage();
       const frame=scrollFrame(screenFrame);
       const s=createWindow(frame,Infinity,'scroll');
       const config=cls('WKWebViewConfiguration').alloc().init();
@@ -34,7 +34,7 @@ function startScroll(editorSession=null) {
       scroll.setScrollEnabled_(false);scroll.setBounces_(false);
       s.root.view().addSubview_(web);
       const html=scrollHTML.replace('__DIRECT__',editorSession?'no':'yes');
-      web.loadHTMLString_baseURL_(english?html.replace('lang="zh-Hant"','lang="en"'):html,null);
+      web.loadHTMLString_baseURL_(html.replace('lang="zh-Hant"','lang="'+language+'"'),null);
       s.win.setHidden_(false);
       log('Snip · 長截圖等待選擇起點');
     } catch (_) { fail('無法啟動長截圖'); }

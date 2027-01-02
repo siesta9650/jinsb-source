@@ -124,13 +124,15 @@ function paintTranslation(ctx,o){
     if(!busy||leaving||job||!sel||data.rect.join()!==[sel.x,sel.y,sel.w,sel.h].join())return;
     markup.clearTransfer();
     job=data;
-    $('#googleTitle').textContent=job.deepl?'DeepL':job.cloud?'Google Cloud':tr('Google 翻譯');
+    $('#googleTitle').textContent=job.provider||(job.cloud?'Google Cloud':tr('Google 翻譯'));
     $('#targetLabel').textContent=tr('目標語言');
     select.replaceChildren();
     for(const [name,code] of Object.entries(data.targets))select.add(new Option(tr(name),code));
     select.value=(data.ask&&lastTarget)||data.target;
     remove.hidden=!markup.hasTranslation();
-    report(job.deepl?'只將辨識文字和上下文傳給 DeepL，使用你的金鑰，可能計費。':
+    report(job.free?'免金鑰。第三方咸魚 API 會收到辨識文字，請勿翻譯敏感資料。':
+      job.provider&&!job.deepl?'只傳辨識文字與上下文給所選服務，使用你的金鑰，可能計費。':
+      job.deepl?'只將辨識文字和上下文傳給 DeepL，使用你的金鑰，可能計費。':
       job.cloud?'只傳辨識文字給 Google Cloud，使用你的金鑰，可能計費。':'只將辨識出的文字傳給 Google。圖片留在裝置上。');
     document.documentElement.classList.add('translating');
     select.closest('label').hidden=!data.ask;
@@ -143,7 +145,7 @@ function paintTranslation(ctx,o){
     if(!job||apply.disabled||!Object.values(job.targets).includes(select.value))return;
     job.target=lastTarget=select.value;
     running(true);report('正在翻譯…');
-    notify(job.deepl?'start:'+job.target:'start');
+    notify(job.provider?'start:'+job.target:'start');
   };
   function failed(message){
     panel.classList.remove('quick');
@@ -163,12 +165,12 @@ function paintTranslation(ctx,o){
       overlay.push({type:'translation',x:o.x,y:o.y,w:o.w,h:o.h,
         background:colors?colors(o):[32,37,47],value});
     }
-    try {markup.applyTranslation(overlay)}catch(_){throw Error('draw')}
+    try {markup.applyTranslation(overlay);if(pinned)updatingPin=true}catch(_){throw Error('draw')}
     close();
   }
   window.finishDeepL=async({id,values,error})=>{
     const data=job;
-    if(!data?.deepl||data.id!==id||!apply.disabled||leaving)return;
+    if(!data?.provider||data.id!==id||!apply.disabled||leaving)return;
     if(error){failed(error);return}
     try{await paint(data,values)}
     catch(_){if(data===job&&!leaving)failed('無法套用譯文，請縮小選區')}
@@ -214,7 +216,7 @@ function paintTranslation(ctx,o){
   }
   window.runGoogle=async({id,key})=>{
     const data=job;
-    if(!data||data.deepl||data.id!==id||data.request||data.cloud!==!!key||!apply.disabled)return;
+    if(!data||data.provider||data.id!==id||data.request||data.cloud!==!!key||!apply.disabled)return;
     const controller=data.request=new AbortController();
     const timer=setTimeout(()=>controller.abort(),40000);
     try {

@@ -3,6 +3,16 @@ const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const simulate=require('./test.cjs');
 const useWebKit=process.argv.includes('--webkit');
+const english=require('./en.json'),simplified=require('./zh-Hans.json');
+assert.deepEqual(Object.keys(simplified).sort(),Object.keys(english).sort());
+for(const [language,locale] of [['简体中文','en-US'],[undefined,'zh-CN'],['自動 / Auto','zh-Hans-SG']]){
+  const s=simulate({material:'glass',locale,language,lines:['測試內容不轉換']});
+  s.begin();assert.match(s.html,/lang="zh-Hans"/);
+  assert.deepEqual(s.buttons.slice(0,3).map(b=>b.label),['区域','全屏','长截图']);
+  s.action('ocr:10,10,280,400');
+  assert.equal(s.langs[0],'zh-Hans');assert.equal(s.toast,'已复制识别文字');
+  assert.equal(s.strings[0],'測試內容不轉換');
+}
 const han=/\p{Script=Han}/u;
 
 for(const [language,locale,en] of [['English','zh-TW',true],['繁體中文','en-GB',false],
@@ -12,8 +22,9 @@ for(const [language,locale,en] of [['English','zh-TW',true],['繁體中文','en-
   assert(s.html.includes('lang="'+(en?'en':'zh-Hant')+'"'));
   assert.equal(s.buttons[0].label,en?'Region':'區域');
   assert.equal(s.buttons[2].label,en?'Scroll':'長截圖');
-  assert.equal(s.buttons[7].label,en?'Translate':'翻譯');
-  assert.equal(s.buttons[10].label,en?'Save + Copy':'儲存並複製');
+  assert.equal(s.buttons[6].label,en?'Pin':'釘選');
+  assert.equal(s.buttons[8].label,en?'Translate':'翻譯');
+  assert.equal(s.buttons[11].label,en?'Save + Copy':'儲存並複製');
   s.post('input:'+JSON.stringify({op:'open',id:55,value:'編輯',frame:[24,120,320,60]}));
   assert.equal(s.field.value,'編輯');
   assert.deepEqual(s.buttons.slice(-2).map(b=>b.title),en?['Cancel','OK']:['取消','確定']);

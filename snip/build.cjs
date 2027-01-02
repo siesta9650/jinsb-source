@@ -27,7 +27,9 @@ function compile() {
   const scroll=scrollHTML();
   new Script(scroll.match(/<script>([\s\S]*?)<\/script>/)[1]);
   pkg.script = read('tweak.js').replace('__VERSION__', pkg.version)
+    .replace('__HANS__', () => JSON.stringify(JSON.parse(read('zh-Hans.json'))))
     .replace('__ENGLISH__', () => JSON.stringify(JSON.parse(read('en.json'))))
+    .replace('__PINS__', () => read('pins.js').trim().replace(/^/gm,'  '))
     .replace('__PREVIEW__', () => read('preview.js').trim().replace(/^/gm,'  '))
     .replace('__NATIVE_EDIT__', () => read('native-edit.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_APP__', () => read('scroll-app.js').trim().replace(/^/gm,'  '))
@@ -39,7 +41,7 @@ function compile() {
     .replace('__PHOTOS__', () => read('photos.js').trim().replace(/^/gm,'  '))
     .replace('__INK__', () => read('ink.js').trim().replace(/^/gm,'  '))
     .replace('__TEXT_INPUT__', () => read('text-input.js').trim().replace(/^/gm,'  '))
-    .replace('__TRANSLATION__', () => ['translation-plan.js','deepl.js','translation.js']
+    .replace('__TRANSLATION__', () => ['translation-plan.js','providers.js','deepl.js','translation.js']
       .map(file=>read(file).trim().replace(/^/gm,'  ')).join('\n'))
     .replace('__TARGETS__', () => JSON.stringify(targets))
     .replace('__EDITOR__', () => JSON.stringify(html));

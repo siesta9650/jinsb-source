@@ -1,6 +1,6 @@
 // Only reorder the request. A Vision observation's index and normalized
 // rectangle stay paired for its entire lifetime, even for identical strings.
-function translationPlan(rows,rect,deepL) {
+function translationPlan(rows,rect,deepL,maxChars=4000) {
   const [, ,width,height]=rect;
   const lines=rows.map((row,id)=>{
     const [x,y,w,h]=row.box;
@@ -32,10 +32,10 @@ function translationPlan(rows,rect,deepL) {
   for (const block of blocks) {
     for (let from=0;from<block.length;) {
       let end=from,chars=0;
-      while (end<block.length && end-from<limit && chars+block[end].text.length<=4000)
+      while (end<block.length && end-from<limit && chars+block[end].text.length<=maxChars)
         chars+=block[end++].text.length+1;
       if (end===from) return null;
-      if (!batch || batch.length+chars>4001 || batch.count+end-from>limit) {
+      if (!batch || batch.length+chars>maxChars+1 || batch.count+end-from>limit) {
         batch={parts:[],contexts:[],length:0,count:0};batches.push(batch);
       }
       batch.parts.push(block.slice(from,end).map(line=>line.id));

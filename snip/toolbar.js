@@ -4,7 +4,7 @@ const tools = [
   ['region','區域','rectangle.dashed'], ['full','全螢幕','arrow.up.left.and.arrow.down.right'],
   ['long','長截圖','arrow.up.and.down'],
   ['cancel','取消','xmark'], ['reset','重選','arrow.counterclockwise'],
-  ['share','分享','square.and.arrow.up'], ['ocr','OCR','text.viewfinder'],
+  ['share','分享','square.and.arrow.up'], ['pin','釘選','pin'], ['ocr','OCR','text.viewfinder'],
   ['translate','翻譯','translate'],
   ['copy','複製','doc.on.doc'], ['save','儲存','square.and.arrow.down'],
   ['both','儲存並複製','plus.square.on.square']
@@ -37,7 +37,7 @@ function makeBars(s) {
   if (!EditorController || !cls('UIVisualEffectView') || !cls('UIButton')) return null;
   const panels = [];
   try {
-    for (const top of [true,false]) {
+    for (const top of s.pin?[false]:[true,false]) {
       const glass = optional(cls('UIGlassEffect'),'effectWithStyle:',0);
       const effect = glass || optional(cls('UIBlurEffect'),'effectWithStyle:',17);
       if (!effect) throw Error('material unavailable');
@@ -55,8 +55,10 @@ function makeBars(s) {
       }
       const group = {panel,top,items:[],shown:false,serial:0};
       panels.push(group);
-      for (let i=top?0:4;i<(top?4:tools.length);i++) {
-        const [id,title,symbol] = tools[i];
+      const order=s.pin?['pin','share','ocr','translate','copy','save','both','cancel'].map(id=>tools.findIndex(t=>t[0]===id)):
+        tools.map((_,i)=>i).filter(i=>top?i<4:i>=4);
+      for (const i of order) {
+        const [id,title,symbol] = s.pin&&tools[i][0]==='pin'?['pin','刪除','trash']:tools[i];
         if (s.isLong && id==='long') continue;
         const name=tr(s.isLong && id==='full'?'長圖':title);
         const button = cls('UIButton').buttonWithType_(0);
@@ -78,7 +80,7 @@ function makeBars(s) {
           button.addSubview_(glyph);
         }
         const label = cls('UILabel').alloc().initWithFrame_([0,0,1,1]);
-        label.setText_(id==='cancel' ? (glyph?'':'×') : name);
+        label.setText_(id==='cancel' && !s.pin ? (glyph?'':'×') : name);
         label.setTextAlignment_(1);
         label.setTextColor_(cls('UIColor').whiteColor());
         label.setFont_(cls('UIFont').boldSystemFontOfSize_(top?15:12));
@@ -126,20 +128,42 @@ function updateBars(s, values) {
       if (w<=0 || h<=0) { setBarVisibility(group,false,s.reduced); continue; }
       if (w>s.frame[2]+1 || h>s.frame[3]+1) throw Error('invalid frame');
       panel.setFrame_(frame);
-      const inner = w-10, height = h-10;
+      if (s.pin) {
+        const width=(w-38)/4,height=(h-26)/2;
+        for (let i=0;i<items.length;i++) {
+          const {id,button,label,glyph}=items[i];
+          const x=10+(i%4)*(width+6),y=10+Math.floor(i/4)*(height+6);
+          button.setFrame_([x,y,width,height]);
+          const tint=id==='both'?[.04,.48,.98,.94]:id==='pin'?[1,.2,.22,.17]:id==='cancel'?[1,1,1,.09]:null;
+          button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
+          if (id==='pin') {
+            const red=cls('UIColor').colorWithRed_green_blue_alpha_(1,.54,.51,1);
+            label.setTextColor_(red);
+            if(glyph)glyph.setTintColor_(red);
+          }
+          if (glyph) glyph.setFrame_([(width-22)/2,10,22,22]);
+          label.setFrame_(glyph?[2,33,width-4,height-36]:[2,0,width-4,height]);
+          optional(label,'setNumberOfLines:',2);
+        }
+        setBarVisibility(group,true,s.reduced);
+        continue;
+      }
+      const inner = w-10, split=!top && !full && inner<8*44;
+      const height = (h-10)/(split?2:1);
       const units=items.length-(full?2:1); // exclude Save + Copy and the hidden reset button
       const bothWidth = Math.min(inner-units*44,Math.max(english?79:65,Math.round(inner*0.21)));
       const unit = (inner-bothWidth)/units;
-      let x=5;
+      let x=5,y=5,column=0;
       for (const {id,button,glyph,label} of items) {
         const hidden = full && id==='reset';
         button.setHidden_(hidden);
         if (hidden) continue;
         const fraction=s.isLong?(id==='region'?0.46:0.54):
           (english?{region:0.31,full:0.41,long:0.28}:{region:0.28,full:0.36,long:0.36})[id];
-        const width = top?(id==='cancel'?44:(inner-44)*fraction):
+        if (split && column++===4) { x=5; y+=height; }
+        const width = split?inner/4:top?(id==='cancel'?44:(inner-44)*fraction):
           id==='both'?bothWidth:unit;
-        button.setFrame_([x,5,width,height]);
+        button.setFrame_([x,y,width,height]);
         const selected = top && id===(full?'full':'region');
         const tint = id==='both'?[0.04,0.48,0.98,1]:selected?[1,1,1,0.21]:null;
         button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
@@ -147,7 +171,7 @@ function updateBars(s, values) {
         const compact=top && id!=='cancel' && w<(english?317:284);
         const wrap=id==='both' && width<(english?67:54);
         if (id==='both') {
-          label.setText_(wrap?(english?'Save +\nCopy':'儲存\n並複製'):tr('儲存並複製'));
+          label.setText_(wrap?(english?'Save +\nCopy':language==='zh-Hans'?'保存\n并复制':'儲存\n並複製'):tr('儲存並複製'));
           optional(label,'setNumberOfLines:',wrap?2:1);
         }
         if (glyph) glyph.setHidden_(compact);
