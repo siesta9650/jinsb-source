@@ -237,7 +237,7 @@ const [W,H]=__SIZE__;
 const words=/*__WORDS__*/{};
 const tr=value=>words[value]??value;
 // Translate only UI text. Never translate annotations or recognized content.
-if(document.documentElement.lang==='en'){
+if(document.documentElement.lang!=='zh-Hant'){
   for(const el of document.querySelectorAll('button,strong,textarea,[aria-label]')){
     for(const attr of ['aria-label','title','placeholder']){
       if(el.hasAttribute(attr))el.setAttribute(attr,tr(el.getAttribute(attr)));

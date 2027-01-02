@@ -1,67 +1,214 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.10",
+  "version": "0.6.14",
   "author": "ting",
   "section": "Utilities",
-  "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。動作按鈕觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Action Button support is experimental and untested on hardware.",
+  "description": "Capture a region, the full screen, or a scrolling page. Overlay Apple, Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested on iPhone 15 running iOS 27.0.1. Support for both displays of iPhone Duo is new. Action Button support is experimental and untested on hardware.",
   "prefs": [
     {
       "kind": "choice",
-      "key": "language",
-      "title": "語言 / Language",
-      "default": "自動 / Auto",
-      "options": ["自動 / Auto", "繁體中文", "English"]
-    },
-    {
-      "kind": "choice",
       "key": "trigger",
-      "title": "觸發 / Trigger",
-      "default": "截圖鍵 / Screenshot",
-      "options": ["截圖鍵 / Screenshot", "三按側鍵 / Triple-click", "動作按鈕 / Action Button"]
+      "title": "Taken with",
+      "default": "Screenshot buttons",
+      "options": [
+        "Screenshot buttons",
+        "Side button, three presses",
+        "Action button"
+      ]
     },
     {
       "kind": "choice",
       "key": "captureMode",
-      "title": "預設截圖模式 / Default mode",
-      "default": "區域 / Region",
-      "options": ["區域 / Region", "全螢幕 / Full screen", "長截圖 / Scroll"]
+      "title": "Starts as",
+      "default": "Region",
+      "options": [
+        "Region",
+        "Full screen",
+        "Scroll"
+      ]
     },
     {
       "kind": "choice",
       "key": "scrollOverlays",
-      "title": "隱藏懸浮插件 / Hide floating overlays",
-      "default": "不隱藏第一張 / Show on first only",
-      "options": ["不隱藏 / Always show", "不隱藏第一張 / Show on first only", "全部隱藏 / Always hide"]
+      "title": "Floating overlays in the picture",
+      "default": "Show in the first shot only",
+      "options": [
+        "Show in every shot",
+        "Show in the first shot only",
+        "Hide in every shot"
+      ]
     },
     {
       "kind": "choice",
       "key": "frameStyle",
-      "title": "截圖外框效果 / Selection border",
-      "default": "預設 / Default",
-      "options": ["預設 / Default", "霓虹 / Neon", "彩虹 / Rainbow", "流星 / Comet", "漣漪 / Ripple", "流動虛線 / Marching Ants"]
+      "title": "Border of the selection",
+      "default": "Default",
+      "options": [
+        "Default",
+        "Neon",
+        "Rainbow",
+        "Comet",
+        "Ripple",
+        "Marching ants"
+      ]
     },
-    { "kind": "switch", "key": "saveSound", "title": "截圖音效 / Screenshot sound", "default": true },
+    {
+      "kind": "switch",
+      "key": "saveSound",
+      "title": "Screenshot sound",
+      "default": true
+    },
     {
       "kind": "choice",
       "key": "translateEngine",
-      "title": "翻譯服務 / Translator",
+      "title": "Translated by",
       "default": "Google Translate",
-      "options": ["Google Translate", "Google Cloud", "DeepL"]
+      "options": [
+        "Google Translate",
+        "Apple",
+        "Google Cloud",
+        "DeepL"
+      ]
     },
-    { "kind": "switch", "key": "askTranslateTarget", "title": "每次詢問目標語言 / Ask for target language", "default": true },
+    {
+      "kind": "switch",
+      "key": "askTranslateTarget",
+      "title": "Ask for the language each time",
+      "default": true
+    },
     {
       "kind": "choice",
       "key": "translateTarget",
-      "title": "目標語言 / Translate to",
-      "default": "繁體中文",
-      "options": ["繁體中文", "简体中文", "English", "日本語", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "ไทย", "Tiếng Việt", "Bahasa Indonesia", "Bahasa Melayu", "العربية"]
+      "title": "Translate into",
+      "default": "Language of the iPhone",
+      "options": [
+        "Language of the iPhone",
+        "繁體中文",
+        "简体中文",
+        "English",
+        "日本語",
+        "한국어",
+        "Français",
+        "Deutsch",
+        "Español",
+        "Italiano",
+        "Português",
+        "Русский",
+        "ไทย",
+        "Tiếng Việt",
+        "Bahasa Indonesia",
+        "Bahasa Melayu",
+        "العربية"
+      ]
     },
-    { "kind": "text", "key": "googleCloudKey", "title": "Cloud API Key", "default": "" },
-    { "kind": "text", "key": "deeplKey", "title": "DeepL API Key (Free / Pro)", "default": "" },
-    { "kind": "note", "key": "translation", "title": "關閉詢問後，點「翻譯」會直接將選區辨識文字和上下文送到指定服務，使用設定的目標語言。圖片留在本機。Google Translate 免金鑰，可能限流。Google Cloud 與 DeepL 需自備金鑰，可能計費。金鑰以明文存在本機設定。\nWith Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text." },
-    { "kind": "note", "key": "save", "title": "Snip 成功存入「照片」才播放音效。原生截圖設定不變。OCR 只複製文字。\nSnip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text." },
-    { "kind": "note", "key": "how", "title": "截圖鍵模式取代原生截圖。三按側鍵和動作按鈕模式保留原生截圖。解鎖後，三按模式接手側邊鍵快速鍵，引導使用中仍可三按退出。動作按鈕模式（實驗性）需有實體動作按鈕，長按時以截圖取代原有動作。iPhone 15 和 15 Plus 請選其他模式。\nScreenshot replaces the iOS screenshot action. Both other modes keep it. Triple-click takes over the side button shortcut while unlocked, except in Guided Access. Action Button (experimental) requires a physical Action button. Hold it while unlocked to capture instead of running its usual action. On iPhone 15 and 15 Plus, choose another mode." },
-    { "kind": "note", "key": "markup", "title": "長截圖請先選起點再點「開始」。往下捲半頁，停穩後點「接圖」，最後點「完成」。若 iOS 無法預覽原尺寸，原生編輯器會改用等比例縮圖，儲存和複製仍保留原尺寸。\nFor scrolling screenshots, tap Start at your starting point. Scroll half a screen, pause and tap Add. Tap Done to review. If iOS cannot preview the full size, the system editor uses a scaled copy. Snip saves and copies the original resolution." }
+    {
+      "kind": "text",
+      "key": "googleCloudKey",
+      "title": "Google Cloud API key",
+      "default": ""
+    },
+    {
+      "kind": "text",
+      "key": "deeplKey",
+      "title": "DeepL API key (Free or Pro)",
+      "default": ""
+    },
+    {
+      "kind": "note",
+      "key": "translation",
+      "title": "With Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text.\nApple: translated on this device by the app jinsb-Duo, which has to be injected and go on in the background. Nothing is sent. Download both languages in the Translate app first."
+    },
+    {
+      "kind": "note",
+      "key": "save",
+      "title": "Snip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text."
+    },
+    {
+      "kind": "note",
+      "key": "how",
+      "title": "\"Screenshot buttons\" replaces the iOS screenshot action. Both other modes keep it. Three presses take over the side button shortcut while unlocked, except in Guided Access. \"Action button\" (experimental) requires a physical Action button. Hold it while unlocked to capture instead of running its usual action. On iPhone 15 and 15 Plus, choose another mode.\niPhone Duo: captures the display in use, inner or outer. It needs \"Stay without jinsb\" in the settings of jinsb."
+    },
+    {
+      "kind": "note",
+      "key": "markup",
+      "title": "For scrolling screenshots, tap Start at your starting point. Scroll half a screen, pause and tap Add. Tap Done to review. If iOS cannot preview the full size, the system editor uses a scaled copy. Snip saves and copies the original resolution."
+    }
+  ],
+  "languages": [
+    {
+      "name": "简体中文",
+      "code": "zh-Hans",
+      "strings": {
+        "Taken with": "触发方式",
+        "Screenshot buttons": "截屏按键",
+        "Side button, three presses": "连按三下侧边按钮",
+        "Action button": "操作按钮",
+        "Starts as": "默认截屏模式",
+        "Region": "区域",
+        "Full screen": "全屏",
+        "Scroll": "长截图",
+        "Floating overlays in the picture": "悬浮插件",
+        "Show in every shot": "不隐藏",
+        "Show in the first shot only": "只在第一张显示",
+        "Hide in every shot": "全部隐藏",
+        "Border of the selection": "选区边框效果",
+        "Default": "默认",
+        "Neon": "霓虹",
+        "Rainbow": "彩虹",
+        "Comet": "流星",
+        "Ripple": "涟漪",
+        "Marching ants": "流动虚线",
+        "Screenshot sound": "截屏音效",
+        "Translated by": "翻译服务",
+        "Ask for the language each time": "每次询问目标语言",
+        "Translate into": "目标语言",
+        "Google Cloud API key": "Google Cloud API 密钥",
+        "DeepL API key (Free or Pro)": "DeepL API 密钥（Free / Pro）",
+        "Snip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text.": "只有图片成功存入“照片”后，Snip 才会播放音效。iOS 自带的截屏设置不变。OCR 只拷贝文字。",
+        "\"Screenshot buttons\" replaces the iOS screenshot action. Both other modes keep it. Three presses take over the side button shortcut while unlocked, except in Guided Access. \"Action button\" (experimental) requires a physical Action button. Hold it while unlocked to capture instead of running its usual action. On iPhone 15 and 15 Plus, choose another mode.\niPhone Duo: captures the display in use, inner or outer. It needs \"Stay without jinsb\" in the settings of jinsb.": "“截屏按键”会取代 iOS 自带的截屏，另外两种方式保留自带截屏。“连按三下侧边按钮”在解锁后接管侧边按钮的快捷方式，引导式访问中仍可连按三下退出。“操作按钮”（实验性）需要实体操作按钮：解锁后按住它就截屏，不再执行原来的操作。iPhone 15 和 15 Plus 请选择其他方式。\niPhone Duo：在正在使用的屏幕上截屏，内屏、外屏都可以。需要在 jinsb 的设置中打开“Stay without jinsb”。",
+        "For scrolling screenshots, tap Start at your starting point. Scroll half a screen, pause and tap Add. Tap Done to review. If iOS cannot preview the full size, the system editor uses a scaled copy. Snip saves and copies the original resolution.": "拍长截图时，先滚到起点再点“开始”。往下滚半页，停稳后点“拼接”，最后点“完成”。如果 iOS 无法预览原尺寸，系统编辑器会使用等比例缩小的副本，存储和拷贝的仍是原尺寸。",
+        "With Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text.\nApple: translated on this device by the app jinsb-Duo, which has to be injected and go on in the background. Nothing is sent. Download both languages in the Translate app first.": "不再每次询问时，点“翻译”会直接把选区里识别出的文字和上下文发给所选的服务，译成设置好的语言。图片留在本机。Google Translate 不需要密钥，但可能限流。Google Cloud 和 DeepL 需要你自己的密钥，可能产生费用。密钥以明文保存在本机的设置里。\nApple：由 jinsb-Duo 在本机翻译，不上传任何文字。jinsb-Duo 需要先注入，并保持在后台运行。请先在“翻译”App 中下载原文和译文两种语言。",
+        "Capture a region, the full screen, or a scrolling page. Overlay Apple, Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested on iPhone 15 running iOS 27.0.1. Support for both displays of iPhone Duo is new. Action Button support is experimental and untested on hardware.": "框选、全屏，或手动拼接长截图。支持 Apple、Google 和 DeepL 译文覆盖、标注、马赛克、OCR、存储、拷贝和共享。已在 iPhone 15（iOS 27.0.1）上测试。新增支持 iPhone Duo 的内屏和外屏。操作按钮触发是实验功能，尚未在真机上验证。",
+        "Language of the iPhone": "跟随 iPhone 语言"
+      }
+    },
+    {
+      "name": "繁體中文",
+      "code": "zh-Hant",
+      "strings": {
+        "Taken with": "觸發",
+        "Screenshot buttons": "截圖鍵",
+        "Side button, three presses": "三按側鍵",
+        "Action button": "動作按鈕",
+        "Starts as": "預設截圖模式",
+        "Region": "區域",
+        "Full screen": "全螢幕",
+        "Scroll": "長截圖",
+        "Floating overlays in the picture": "隱藏懸浮插件",
+        "Show in every shot": "不隱藏",
+        "Show in the first shot only": "不隱藏第一張",
+        "Hide in every shot": "全部隱藏",
+        "Border of the selection": "截圖外框效果",
+        "Default": "預設",
+        "Neon": "霓虹",
+        "Rainbow": "彩虹",
+        "Comet": "流星",
+        "Ripple": "漣漪",
+        "Marching ants": "流動虛線",
+        "Screenshot sound": "截圖音效",
+        "Translated by": "翻譯服務",
+        "Ask for the language each time": "每次詢問目標語言",
+        "Translate into": "目標語言",
+        "Google Cloud API key": "Cloud API Key",
+        "DeepL API key (Free or Pro)": "DeepL API Key (Free / Pro)",
+        "Snip plays a sound only after saving to Photos. iOS screenshot settings stay unchanged. OCR only copies text.": "Snip 成功存入「照片」才播放音效。原生截圖設定不變。OCR 只複製文字。",
+        "\"Screenshot buttons\" replaces the iOS screenshot action. Both other modes keep it. Three presses take over the side button shortcut while unlocked, except in Guided Access. \"Action button\" (experimental) requires a physical Action button. Hold it while unlocked to capture instead of running its usual action. On iPhone 15 and 15 Plus, choose another mode.\niPhone Duo: captures the display in use, inner or outer. It needs \"Stay without jinsb\" in the settings of jinsb.": "截圖鍵模式取代原生截圖。三按側鍵和動作按鈕模式保留原生截圖。解鎖後，三按模式接手側邊鍵快速鍵，引導使用中仍可三按退出。動作按鈕模式（實驗性）需有實體動作按鈕，長按時以截圖取代原有動作。iPhone 15 和 15 Plus 請選其他模式。\niPhone Duo：擷取使用中的螢幕，內外螢幕皆可。需在 jinsb 設定開啟「Stay without jinsb」。",
+        "For scrolling screenshots, tap Start at your starting point. Scroll half a screen, pause and tap Add. Tap Done to review. If iOS cannot preview the full size, the system editor uses a scaled copy. Snip saves and copies the original resolution.": "長截圖請先選起點再點「開始」。往下捲半頁，停穩後點「接圖」，最後點「完成」。若 iOS 無法預覽原尺寸，原生編輯器會改用等比例縮圖，儲存和複製仍保留原尺寸。",
+        "With Ask off, tapping Translate sends recognized text and context to the selected service using the preset language. Images stay on the device. Google Translate may be rate limited. Google Cloud and DeepL require your own key and may incur charges. Keys are stored locally in plain text.\nApple: translated on this device by the app jinsb-Duo, which has to be injected and go on in the background. Nothing is sent. Download both languages in the Translate app first.": "關閉詢問後，點「翻譯」會直接將選區辨識文字和上下文送到指定服務，使用設定的目標語言。圖片留在本機。Google Translate 免金鑰，可能限流。Google Cloud 與 DeepL 需自備金鑰，可能計費。金鑰以明文存在本機設定。\nApple：由 jinsb-Duo 在本機翻譯，不傳送任何文字。jinsb-Duo 需先注入並留在背景執行。請先在「翻譯」App 下載原文與譯文兩種語言。",
+        "Capture a region, the full screen, or a scrolling page. Overlay Apple, Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested on iPhone 15 running iOS 27.0.1. Support for both displays of iPhone Duo is new. Action Button support is experimental and untested on hardware.": "框選、全螢幕或手動拼接長截圖。支援 Apple、Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。已於 iPhone 15（iOS 27.0.1）測試。新增支援 iPhone Duo 內外螢幕。動作按鈕觸發尚未實機驗證。",
+        "Language of the iPhone": "跟隨 iPhone 語言"
+      }
+    }
   ]
 }

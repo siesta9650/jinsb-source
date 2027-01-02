@@ -32,7 +32,7 @@ function showSavedPreview(image,message,copyFailed,capturer=null,isLong=false) {
     const parent=optional(optional(s.win,'windowScene'),'keyWindow');
     const frame=previewFrame(image,screenRect,optional(parent,'safeAreaInsets'),copyFailed);
     const [, ,width,height]=frame;
-    s.win.setFrame_(frame);
+    placeWindow(s,frame);
     s.reduced=reducedMotion;
     const button=cls('UIButton').buttonWithType_(0);
     const target=EditorController.alloc().init();
@@ -71,7 +71,7 @@ function showSavedPreview(image,message,copyFailed,capturer=null,isLong=false) {
       button.addGestureRecognizer_(swipe);
     }
     s.preview={image,button,target,swipe,screenRect,width,capturer,isLong};
-    s.root.view().addSubview_(button);
+    s.stage.addSubview_(button);
     s.win.setHidden_(false);
     if (!s.reduced) {
       animate(button,'opacity',0,1,0.15);

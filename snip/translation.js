@@ -1,11 +1,20 @@
 const targets=__TARGETS__;
-const targetLanguage=()=>targets[pref('translateTarget')] || 'zh-TW';
+// Without a choice, translate into the language of the iPhone.
+function targetLanguage() {
+  const chosen=targets[pref('translateTarget')];
+  if (chosen) return chosen;
+  const system=optional(cls('NSLocale'),'preferredLanguages');
+  const first=String(system && system[0] || 'zh-TW');
+  if (/^zh/i.test(first)) return /Hans|[-_](CN|SG)\b/i.test(first)?'zh-CN':'zh-TW';
+  const code=first.split(/[-_]/)[0];
+  return Object.values(targets).includes(code)?code:'en';
+}
 function translator() {
   const value=pref('translateEngine');
-  return value==='DeepL'?'deepl':value==='Google Cloud'?'cloud':'google';
+  return value==='Apple'?'apple':value==='DeepL'?'deepl':value==='Google Cloud'?'cloud':'google';
 }
 function googleOrigin(engine) {
-  if (engine==='deepl') return "'none'";
+  if (engine==='deepl' || engine==='apple') return "'none'";
   return engine==='cloud'?'https://translation.googleapis.com/language/translate/v2':
     'https://translate.googleapis.com/translate_a/single';
 }
@@ -39,11 +48,12 @@ function offerGoogle(s,rows,rect,image) {
     s.google={id,deadline:now()+6000,last:s.web.title(),plan,ask};
     if (s.bars) for (const group of s.bars.panels) setBarVisibility(group,false,s.reduced);
     googleCall(s,'offerGoogle',{id,rows,rect,swatch,targets,target:targetLanguage(),cloud:s.translator==='cloud',
-      deepl,ask,groups:plan.batches.map(b=>b.parts)});
+      deepl,apple:s.translator==='apple',ask,groups:plan.batches.map(b=>b.parts)});
   } catch (_) { stopGoogle(s,'無法開啟翻譯，請再試一次'); }
 }
 function stopGoogle(s,message='') {
   cancelDeepL(s.google);
+  cancelApple(s.google);
   s.google=null;
   optional(s.web,'evaluateJavaScript:completionHandler:','window.stopGoogle()',null);
   if (session===s) resume(s,message);
@@ -58,16 +68,18 @@ function checkGoogle(s) {
   const cmd=/^Snip:\d+:google:(\d+):(ready|start|close)(?::([a-zA-Z-]+))?$/.exec(title);
   if (!cmd || Number(cmd[1])!==g.id) return;
   if (cmd[2]==='close') { stopGoogle(s);return; }
-  if (cmd[2]==='ready') { if(!g.deepL){g.deadline=Infinity;g.running=false}return; }
+  if (cmd[2]==='ready') { if(!g.deepL && !g.apple){g.deadline=Infinity;g.running=false}return; }
   if (g.running) return;
   if (translator()!==s.translator || (!!(pref('askTranslateTarget')??true))!==g.ask) {
     stopGoogle(s,'設定已變更，請重新截圖');return;
   }
   g.running=true;
   g.deadline=now()+50000;
-  if (s.translator==='deepl') {
+  if (s.translator==='deepl' || s.translator==='apple') {
     if (!Object.values(targets).includes(cmd[3])) { stopGoogle(s,'無法開啟翻譯，請再試一次');return; }
-    startDeepL(s,cmd[3]);return;
+    if (s.translator==='apple') startApple(s,cmd[3]);
+    else startDeepL(s,cmd[3]);
+    return;
   }
   // Never embed credentials in the package, HTML, URL, page title or logs.
   const key=s.translator==='cloud'?String(pref('googleCloudKey')||'').trim():'';

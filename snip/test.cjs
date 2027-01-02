@@ -23,7 +23,7 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
                    captureMode,scrollOverlays,frameStyle,askTranslateTarget,deeplKey='',translateEngine='Google Translate',translateTarget='繁體中文',googleCloudKey='',boxes,
-                   presentation='service',nativeMarkup=null,windowDelay=120,setup}={}){
+                   presentation='service',nativeMarkup=null,windowDelay=120,setup,engine={}}={}){
   const s={trigger,guided,systemTriples:0,systemHolds:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -378,7 +378,7 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
     onPost:(name,fn)=>s.lockComplete=fn,
     onPrefs:cb=>s.change=cb,pref:key=>s[key],onSwitch:cb=>s.enable=cb,
     after:(sec,cb)=>timer(sec,cb),every:(sec,cb)=>timer(sec,cb,true),whenGone:noop,
-    log:msg=>s.log.push(msg),Date:{now:()=>s.t}});
+    log:msg=>s.log.push(msg),Date:{now:()=>s.t},...engine});
   const button={};
   s.press=()=>{
     const orig=()=>{s.stock++;return 57};
@@ -520,9 +520,9 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
 const trigger='三按側鍵 / Triple-click';
 const action='動作按鈕 / Action Button';
 assert.equal(pkg.name,'Screen Snip');
-assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','scrollOverlays','frameStyle','saveSound','translateEngine','askTranslateTarget','translateTarget','googleCloudKey','deeplKey']);
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['trigger','captureMode','scrollOverlays','frameStyle','saveSound','translateEngine','askTranslateTarget','translateTarget','googleCloudKey','deeplKey']);
 const captureMode=pkg.prefs.find(p=>p.key==='captureMode');
-assert.deepEqual(captureMode.options,['區域 / Region','全螢幕 / Full screen','長截圖 / Scroll']);
+assert.deepEqual(captureMode.options,['Region','Full screen','Scroll']);
 assert.equal(captureMode.default,captureMode.options[0]);
 for(const via of [undefined,trigger,action]){
   const s=simulate({trigger:via});
@@ -546,8 +546,8 @@ for(const via of [undefined,trigger,action]){
 console.log('PASS three triggers, live default mode changes, zero initial scroll captures');
 assert.equal(pkg.prefs.find(p=>p.key==='translateEngine').default,'Google Translate');
 assert.equal(pkg.prefs.find(p=>p.key==='googleCloudKey').default,'');
-assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['截圖鍵 / Screenshot',trigger,action]);
-assert.equal(pkg.prefs.find(p=>p.key==='trigger').default,'截圖鍵 / Screenshot');
+assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['Screenshot buttons','Side button, three presses','Action button']);
+assert.equal(pkg.prefs.find(p=>p.key==='trigger').default,'Screenshot buttons');
 for(const model of ['iPhone16,1','iPhone16,2','iPhone17,3','']){
   const s=simulate({model});
   assert(!s.hook['performActionsForButtonDown:']&&!s.hook['performActionsForButtonUp:']);

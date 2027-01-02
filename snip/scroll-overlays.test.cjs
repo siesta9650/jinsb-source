@@ -7,8 +7,8 @@ const {start}=require('./scroll-host.test.cjs');
 const direct={captureMode:'長截圖 / Scroll'};
 const pref=require('./build.cjs')().prefs.find(p=>p.key==='scrollOverlays');
 assert.equal(pref.kind,'choice');
-assert.equal(pref.title,'隱藏懸浮插件 / Hide floating overlays');
-assert.deepEqual(pref.options,['不隱藏 / Always show','不隱藏第一張 / Show on first only','全部隱藏 / Always hide']);
+assert.equal(pref.title,'Floating overlays in the picture');
+assert.deepEqual(pref.options,['Show in every shot','Show in the first shot only','Hide in every shot']);
 const [show,firstOnly,hide]=pref.options;
 assert.equal(pref.default,firstOnly);
 function overlays(s,classes,objc){

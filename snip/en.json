@@ -17,6 +17,12 @@
   "OCR 辨識文字": "Recognize text",
   "翻譯": "Translate",
   "Google 翻譯": "Google Translate",
+  "Apple 翻譯": "Apple Translate",
+  "由 jinsb-Duo 在本機翻譯，文字不會離開裝置。": "Translated on this device by jinsb-Duo. No text is sent.",
+  "請先開啟 jinsb-Duo 並注入，Apple 翻譯由它執行。": "Open jinsb-Duo and tap Inject. It runs Apple Translate.",
+  "請在「翻譯」App 下載語言：": "Download in the Translate app: ",
+  "Apple 無法翻譯這段文字或目標語言。": "Apple could not translate this text or target language.",
+  "翻譯失敗，請再試一次": "Translation failed. Try again.",
   "只將辨識文字和上下文傳給 DeepL，使用你的金鑰，可能計費。": "Only recognized text and context go to DeepL. Your API key will be used and charges may apply.",
   "請先在設定填寫 DeepL API Key": "Enter a DeepL API key in settings.",
   "DeepL 金鑰無效，請檢查設定。": "Check your DeepL API key in settings.",
@@ -140,5 +146,6 @@
   "在 iOS 標示中開啟": "Open in iOS Markup",
   "重新編輯長截圖": "Edit scrolling screenshot again",
   "已儲存，無法開啟系統編輯器": "Saved. Editor unavailable.",
-  "向左滑動關閉": "Swipe left to dismiss."
+  "向左滑動關閉": "Swipe left to dismiss.",
+  "目前環境無法使用 Apple 翻譯，請確認 jinsb 已開啟 Stay without jinsb。": "Apple Translate is unavailable here. Check that Stay without jinsb is enabled."
 }

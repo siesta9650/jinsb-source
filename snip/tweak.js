@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const editor = __EDITOR__;
-  const screen = cls('UIScreen').mainScreen();
+__DISPLAY__
   const clear = () => cls('UIColor').clearColor();
   const black = () => cls('UIColor').colorWithRed_green_blue_alpha_(0.063, 0.082, 0.118, 1);
   const now = () => Date.now();
@@ -12,30 +12,39 @@
   // Existing installs can retain the exact choice string from 0.4.2.
   function triggerMode() {
     const value=pref('trigger');
-    if (value==='動作按鈕 / Action Button') return 'action';
-    if (value==='連按三下側邊鍵' || value==='三按側鍵 / Triple-click') return 'triple';
+    if (value==='Action button' || value==='動作按鈕 / Action Button') return 'action';
+    if (value==='Side button, three presses' || value==='連按三下側邊鍵' || value==='三按側鍵 / Triple-click') return 'triple';
     return 'screenshot';
   }
   // Only a known style identifier is inserted into the editor HTML.
   const frameStyles = new Map([
     ['霓虹 / Neon','neon'], ['彩虹 / Rainbow','rainbow'], ['流星 / Comet','comet'],
-    ['漣漪 / Ripple','ripple'], ['流動虛線 / Marching Ants','ants']
+    ['漣漪 / Ripple','ripple'], ['流動虛線 / Marching Ants','ants'],
+    ['Neon','neon'], ['Rainbow','rainbow'], ['Comet','comet'], ['Ripple','ripple'], ['Marching ants','ants']
   ]);
-  const translations = __ENGLISH__;
-  function wantsEnglish() {
-    const language=pref('language');
-    if (language==='English') return true;
-    if (language==='繁體中文') return false;
+  // The texts in the code are Traditional Chinese. The other languages are
+  // tables from those texts, one file each.
+  const table = __WORD_TABLE__;
+  const words = {en:Object.fromEntries(table.map(t=>[t[0],t[1]])),
+    'zh-Hans':Object.fromEntries(table.map(t=>[t[0],t[2]]))};
+  function chosenLanguage() {
+    const known={English:'en','繁體中文':'zh-Hant','简体中文':'zh-Hans'}[pref('language')];
+    if (known) return known;
     const system=optional(cls('NSLocale'),'preferredLanguages');
-    return !!(system && system[0] && !/^zh(?:[-_]|$)/i.test(system[0]));
+    if (!system || !system[0]) return 'zh-Hant';
+    if (!/^zh(?:[-_]|$)/i.test(system[0])) return 'en';
+    return /Hans|[-_](CN|SG)\b/i.test(system[0])?'zh-Hans':'zh-Hant';
   }
-  let english=wantsEnglish();
-  const tr=text=>english ? translations[text]??text : text;
+  let language='zh-Hant', english=false;
+  function readLanguage() { language=chosenLanguage(); english=language==='en'; }
+  readLanguage();
+  const tr=text=>words[language]?.[text]??text;
   function locked() {
     const manager = cls('SBLockScreenManager');
     if (!manager || !manager.respondsToSelector_('sharedInstance')) return true;
     const lock = manager.sharedInstance();
-    return !lock || !lock.respondsToSelector_('isUILocked') || !!lock.isUILocked();
+    if (!lock || !lock.respondsToSelector_('isUILocked')) return true;
+    return !!lock.isUILocked() && !(duo && phoneUnlocked());
   }
 __TOOLBAR__
 __PHOTOS__
@@ -55,6 +64,7 @@ __TRANSLATION__
       EditorController = newClass('TingSnipEditorController','UIViewController',{
         'preferredScreenEdgesDeferringSystemGestures':['Q16@0:8',()=>15],
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
+        ...uprightOnly,
         'snipTool:':['v24@0:8@16',toolPressed],
         'snipFinishText:':['v24@0:8@16',finishNativeText],
         'snipOpenPreview:':['v24@0:8@16',openPreview],
@@ -106,21 +116,27 @@ __TRANSLATION__
     const scenes = cls('UIApplication').sharedApplication().connectedScenes().allObjects();
     const activeScenes = scenes.filter(s => s.respondsToSelector_('screen') &&
       s.screen().isEqual_(screen) && Number(s.activationState()) === 0);
-    const scene = activeScenes.find(item=>optional(optional(item,'keyWindow'),'isKeyWindow')) ||
+    const scene = (!displayMoved() && activeScene()) || activeScenes.find(item=>optional(optional(item,'keyWindow'),'isKeyWindow')) ||
       activeScenes.find(item=>optional(item,'keyWindow')) || activeScenes[0];
     if (!scene) throw Error('沒有可用的螢幕視窗');
     const win = cls('UIWindow').alloc().initWithWindowScene_(scene);
     if (!win) throw Error('無法建立視窗');
-    const controller = (role === 'editor' && EditorController) || cls('UIViewController');
+    // System sheets and the system editor look after their own orientation.
+    const own = role!=='share' && role!=='markup';
+    const controller = (role === 'editor' && EditorController) || (own && UprightController) || cls('UIViewController');
     const root = controller.alloc().init();
-    const s = session = { win, root, frame, end: now() + lifetime };
+    const s = session = { win, root, frame, end: now() + lifetime, stage:root.view(), upright:duo && own };
     win.setHidden_(true);
     win.setOpaque_(false);
     win.setBackgroundColor_(clear());
     win.setWindowLevel_(2001);
     root.view().setBackgroundColor_(clear());
     win.setRootViewController_(root);
-    win.setFrame_(frame);
+    if (s.upright) {
+      s.stage = cls('UIView').alloc().initWithFrame_([0,0,frame[2],frame[3]]);
+      root.view().addSubview_(s.stage);
+    }
+    placeWindow(s,frame);
     if (role !== 'toast') s.previousKey = optional(scene,'keyWindow');
     if (role === 'editor') {
       optional(root, 'setModalInPresentation:', true);
@@ -131,6 +147,7 @@ __TRANSLATION__
     return s;
   }
   function toast(message) {
+    followDisplay();
     message=tr(message);
     const [, , w, h] = screen.bounds();
     const width = Math.min(w - 24, Math.max(180, message.length*(english?9:16)+42));
@@ -147,7 +164,7 @@ __TRANSLATION__
     label.layer().setCornerRadius_(22);
     label.setClipsToBounds_(true);
     label.setBackgroundColor_(black());
-    s.root.view().addSubview_(label);
+    s.stage.addSubview_(label);
     s.win.setHidden_(false);
     if (!s.reduced) animate(label,'opacity',0,1,0.15);
     after(1.57,()=>{if(session===s && !s.reduced) animate(label,'opacity',1,0,0.25);});
@@ -165,7 +182,7 @@ __TRANSLATION__
   }
   function edit(input,isLong=false,full=false) {
     close();
-    english=wantsEnglish();
+    readLanguage();
     if (!enabled || locked()) return;
     if (!input) { fail('無法取得畫面'); return; }
     const frame = screen.bounds();
@@ -188,7 +205,7 @@ __TRANSLATION__
     s.image = cls('UIImageView').alloc().initWithImage_(input);
     s.image.setUserInteractionEnabled_(false);
     fitImage(s);
-    view.addSubview_(s.image);
+    s.stage.addSubview_(s.image);
     s.win.setHidden_(false);
     optional(s.win,'makeKeyWindow');
     optional(s.root,'setNeedsUpdateOfScreenEdgesDeferringSystemGestures');
@@ -208,15 +225,15 @@ __TRANSLATION__
     scroll.setContentInsetAdjustmentBehavior_(2);
     scroll.setScrollEnabled_(false);
     scroll.setBounces_(false);
-    view.addSubview_(web);
+    s.stage.addSubview_(web);
     s.bars = makeBars(s);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
       .replace('__CONNECT__',googleOrigin(s.translator))
       .replace('__LONG__',isLong?'yes':'no')
       .replace('__FULL__',full?'yes':'no')
       .replace('__FRAME__',frameStyles.get(pref('frameStyle')) || 'default')
-      .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
-      .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
+      .replace('lang="zh-Hant"','lang="'+language+'"')
+      .replace('/*__WORDS__*/{}',()=>JSON.stringify(words[language]||{}))
       .replace('__INPUT__',cls('UITextView')?'native':'web')
       .replace('__TOOLS__',s.bars?'native':'web'), null);
   }
@@ -363,6 +380,13 @@ __TRANSLATION__
       const support = selectors.map(key => Number(!!input.respondsToSelector_(key))).join('');
       throw Error('無法解碼截圖 · 可用介面 ' + support);
     }
+    if (job.turn>1) {
+      const [, , pw,ph] = decoded.source.extent(), [, , iw,ih] = screen.bounds();
+      if (job.turn===2 || (pw>ph)!==(iw>ih)) {
+        decoded.source = decoded.source.imageByApplyingOrientation_([1,1,3,8,6][job.turn]);
+        decoded.bitmap = null;
+      }
+    }
     const {source, kind} = decoded;
     const [ox,oy,w,h] = source.extent();
     const [sw,sh] = job.size || [w,h];
@@ -435,7 +459,8 @@ __TRANSLATION__
     optional(request,'setPreferBackgroundProcessing:',true);
     const supported = optional(request,'supportedRecognitionLanguagesAndReturnError:',null);
     if (Array.isArray(supported)) {
-      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
+      const order=english?['en-US','zh-Hant','zh-Hans','ja-JP']:
+        language==='zh-Hans'?['zh-Hans','zh-Hant','en-US','ja-JP']:['zh-Hant','zh-Hans','en-US','ja-JP'];
       const langs = order.filter(lang => supported.includes(lang));
       if (positioned) for (const lang of supported) if (!langs.includes(lang)) langs.push(lang);
       if (langs.length) optional(request,'setRecognitionLanguages:',langs);
@@ -521,7 +546,8 @@ __TRANSLATION__
     try {
       const s = session;
       if (!s) return;
-      if (!enabled || now() > s.end || locked()) { close(); return; }
+      if (!enabled || now() > s.end || locked() || displayMoved()) { close(); return; }
+      if (s.upright && s.turn!==turnedTo() && !s.text) placeWindow(s,s.frame);
       if (s.roll) { checkScroll(s);return; }
       if (s.handoff) { checkHandoff(s); return; }
       if (s.markup) { checkMarkup(s); return; }
@@ -542,8 +568,7 @@ __TRANSLATION__
       if (s.saving && now()>=s.saving.deadline) { checkSaveDeadline(s); return; }
       const frame = screen.bounds();
       if (frame[2]>0 && frame[3]>0 && frame.join() !== s.frame.join()) {
-        s.frame = frame;
-        s.win.setFrame_(frame);
+        placeWindow(s,frame);
         s.web.setFrame_(frame);
         fitImage(s);
       }
@@ -623,7 +648,9 @@ __TRANSLATION__
   function snapshot() {
     // Materialize even a surface-backed screenshot before the editor opens.
     // Later edits and full-screen actions reuse only this frozen bitmap.
-    return render(readSnapshot(),{live:true,action:'freeze'}).image;
+    const current = duo && duoSnapshot();
+    // The screenshot service returns the pixels of the panel, also when turned.
+    return render(current || readSnapshot(),{live:true,action:'freeze',turn:duo && !current?turnedTo():1}).image;
   }
   function clearPendingShot() {
     const pending=pendingShot;
@@ -652,13 +679,14 @@ __TRANSLATION__
     opening = true;
     try {
       close();
+      followDisplay();
       if (!captureAllowed()) { fail('系統不允許截圖'); return false; }
       const mode=pref('captureMode');
-      if (mode==='長截圖 / Scroll') {
+      if (mode==='Scroll' || mode==='長截圖 / Scroll') {
         startScroll();
         return !!session?.roll;
       }
-      const full=mode==='全螢幕 / Full screen';
+      const full=mode==='Full screen' || mode==='全螢幕 / Full screen';
       if (shouldHideOverlays(true)) {
         const job=pendingShot={full,frame:screen.bounds().join(),app:scrollApp()};
         suppressOverlays(job);
@@ -771,13 +799,14 @@ __TRANSLATION__
     'SSScreenCaptureAbilityCheck','MCProfileConnection'].map(name=>Number(!!cls(name))).join('');
   log('Snip · __VERSION__ 截圖鍵 ' + Number(screenshot) +
     ' 三按 ' + (triple||'無') + ' 快照 ' + shots +
-    ' 手勢 ' + edges.map(Number).join('') + ' 繪圖 ' + Number(canDraw));
+    ' 手勢 ' + edges.map(Number).join('') + ' 繪圖 ' + Number(canDraw) +
+    (duo?' Duo 原生呼叫 '+Number(!!native):''));
   if (typeof onPost === 'function') {
     try { onPost('com.apple.springboard.lockcomplete', close); } catch (_) {}
   }
   function reportMode() {
     if (!enabled) return;
-    if (!session) english=wantsEnglish();
+    if (!session) readLanguage();
     const mode=triggerMode();
     if (mode!=='screenshot' && !cls('AXBackBoardServer') && !cls('AXSpringBoardServer')) {
       optional(optional(cls('NSBundle'),'bundleWithPath:',
