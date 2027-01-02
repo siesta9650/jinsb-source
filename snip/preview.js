@@ -10,7 +10,7 @@ function previewFrame(image,screenRect,insets,copyFailed) {
   const height=Math.max(48,Math.round(ih*factor)+6)+(copyFailed?26:0);
   return [left,h-bottom-height,width,height];
 }
-function showSavedPreview(image,message,copyFailed) {
+function showSavedPreview(image,message,copyFailed,capturer=null) {
   if (!enabled || locked()) return;
   if (!image || !EditorController || !cls('UIButton')) { toast(message); return; }
   try {
@@ -39,7 +39,7 @@ function showSavedPreview(image,message,copyFailed) {
     optional(layer,'setShadowRadius:',8);
     optional(layer,'setShadowOffset:',[0,3]);
     button.setIsAccessibilityElement_(true);
-    button.setAccessibilityLabel_(tr(message)+'. '+tr('在系統截圖編輯器中開啟'));
+    button.setAccessibilityLabel_(tr(message)+'. '+tr('在 iOS 標示中開啟'));
     optional(button,'setAccessibilityHint:',tr('向左滑動關閉'));
     button.addTarget_action_forControlEvents_(target,'snipOpenPreview:',64);
     button.addSubview_(photo);
@@ -56,7 +56,7 @@ function showSavedPreview(image,message,copyFailed) {
       optional(swipe,'setCancelsTouchesInView:',true);
       button.addGestureRecognizer_(swipe);
     }
-    s.preview={image,button,target,swipe,screenRect,width,height};
+    s.preview={image,button,target,swipe,screenRect,width,capturer};
     s.root.view().addSubview_(button);
     s.win.setHidden_(false);
     if (!s.reduced) {
@@ -80,6 +80,8 @@ function retirePreview(s) {
   after(0.16,()=>{ if (session===s) close(); });
 }
 function maintainPreview(s) {
+  // A slow system preview may arrive after the local fallback was shown.
+  if (s.preview.capturer && showingScreenshot(screenshotWindow(s.preview))) { close(); return; }
   if (s.preview.screenRect.join()!==screen.bounds().join()) { close(); return; }
   if (s.end-now()<=300) retirePreview(s);
 }
@@ -93,22 +95,8 @@ function openPreview(owner,orig,button) {
   if (!p || s.leaving || !optional(owner,'isEqual:',p.target) ||
       !optional(button,'isEqual:',p.button)) return;
   if (!enabled || locked()) { close(); return; }
-  log('Snip · 點擊已儲存縮圖');
-  s.preview=null;
-  s.end=Infinity;
-  s.handoff={image:p.image,deadline:now()+2000};
-  p.button.setUserInteractionEnabled_(false);
-  s.win.setUserInteractionEnabled_(false);
-  // Finish the touch event before presenting another controller.
-  after(0.03,()=>startHandoff(s));
-  // Keep a visible acknowledgement if the system takes a moment to open.
-  const spinner=optional(cls('UIActivityIndicatorView')?.alloc(),'initWithActivityIndicatorStyle:',100);
-  if (spinner) {
-    spinner.setFrame_([(p.width-36)/2,(p.height-36)/2,36,36]);
-    spinner.setBackgroundColor_(black());
-    spinner.setColor_(cls('UIColor').whiteColor());
-    spinner.layer().setCornerRadius_(18);
-    p.button.addSubview_(spinner);
-    spinner.startAnimating();
-  }
+  if (p.capturer && showingScreenshot(screenshotWindow(p))) { close(); return; }
+  log('Snip · 本機縮圖直接開啟標示');
+  close();
+  openMarkup(p.image);
 }

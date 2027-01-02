@@ -1,4 +1,4 @@
-// The tap already owns the final UIImage. Neither path captures a display,
+// Photos has already accepted the final UIImage. Neither path captures a display,
 // writes to Photos, or asks Photos to read an existing asset.
 let presentationCompletion=null;
 function screenshotWindow(h) {
@@ -51,57 +51,46 @@ function presentSavedImage(h) {
   presenter.call(send,env,presentationCompletion);
   return true;
 }
-function startHandoff(s) {
-  const h=s.handoff;
-  if (session!==s || !h) return;
-  if (!enabled || locked()) { close();return; }
+// Give iOS the *saved* pixels once, at save time. Its own preview and its
+// editor belong to the same presentation. A tap never starts a second one.
+function previewAfterSave(image,message,copyFailed) {
+  if (!enabled || locked()) return;
+  const h={image,message,copyFailed};
   try {
     const win=screenshotWindow(h);
     h.capturer=currentCapturer(win);
-    if (showingScreenshot(win || screenshotWindow(h))) {
-      log('Snip · 已有系統截圖視窗，改用標示');
-      openMarkup(s);return;
+    if (h.capturer && !copyFailed && !showingScreenshot(win || screenshotWindow(h))) {
+      if (presentSavedImage(h)) {
+        const s=createWindow([0,0,1,1],2500);
+        s.handoff=h;
+        h.start=now();
+        log('Snip · 儲存後已傳送成品給系統預覽');
+        checkHandoff(s);
+        return;
+      }
     }
-    if (presentSavedImage(h)) {
-      h.route='ScreenCapturer';
-    } else {
-      // Keep the client and its image alive through the asynchronous request.
-      const service=cls('SSUIService')?.alloc().init();
-      if (!service || !service.respondsToSelector_('showScreenshotUIForImage:options:')) throw Error();
-      h.service=service;
-      const options=cls('SSUIServiceOptions')?.alloc().init()||null;
-      service.showScreenshotUIForImage_options_(h.image,options);
-      h.route='SSUIService';
-    }
-    h.deadline=now()+1600;
-    log('Snip · 等待系統截圖視窗 '+h.route);
   } catch (_) {
-    log('Snip · 截圖介面無法接收圖片');
-    openMarkup(s);
+    log('Snip · 系統預覽無法接收成品');
   }
+  showSavedPreview(image,message,copyFailed);
 }
 function checkHandoff(s) {
   const h=s.handoff;
-  if (h.route && showingScreenshot(screenshotWindow(h))) {
-    // A service window can flash briefly and disconnect during startup.
-    if (h.visibleSince==null) h.visibleSince=now();
-    if (now()-h.visibleSince<150) return;
-    log('Snip · 系統截圖視窗已顯示 '+h.route);
-    close();return;
-  }
-  h.visibleSince=null;
-  if (now()>=h.deadline) {
-    log('Snip · 未顯示系統截圖視窗 '+(h.route||'-'));
-    openMarkup(s);
+  if (showingScreenshot(screenshotWindow(h))) {
+    log('Snip · 系統預覽已顯示 '+(now()-h.start)+' ms');
+    close();
+  } else if (now()-h.start>=900) {
+    // Compatibility only. If no system window was ever visible, a local
+    // thumbnail can open Markup directly without another capture request.
+    log('Snip · 系統無預覽視窗，改用本機縮圖');
+    showSavedPreview(h.image,h.message,h.copyFailed,h.capturer);
   }
 }
 
 // MarkupUI is the iOS annotation controller. Keep the image in memory and
 // offer the rendered result only through an explicit system share action.
-function openMarkup(previous) {
-  if (session!==previous || !previous.handoff) return;
-  if (!enabled || locked()) { close();return; }
-  const image=previous.handoff.image;
+function openMarkup(image) {
+  if (!enabled || locked()) return;
   let stage='framework';
   try {
     if (!cls('MarkupViewController')) {

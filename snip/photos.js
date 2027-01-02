@@ -39,7 +39,7 @@ function photoCompleted(owner, orig, image, error) {
   // Pass the verified output, not the host's callback parameter or the
   // original input. Dismissal releases the full editor before the preview.
   const output=job.savedImage;
-  dismiss(s,()=>showSavedPreview(output,message,job.action==='both'&&!job.copied));
+  dismiss(s,()=>previewAfterSave(output,message,job.action==='both'&&!job.copied));
 }
 
 function savePhoto(s, job, image) {

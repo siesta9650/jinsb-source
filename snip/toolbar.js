@@ -2,6 +2,7 @@
 // that canvas so hit areas follow its safe insets, rotation and selection.
 const tools = [
   ['region','區域','rectangle.dashed'], ['full','全螢幕','arrow.up.left.and.arrow.down.right'],
+  ['long','長截圖','arrow.up.and.down'],
   ['cancel','取消','xmark'], ['reset','重選','arrow.counterclockwise'],
   ['share','分享','square.and.arrow.up'], ['ocr','OCR','text.viewfinder'],
   ['copy','複製','doc.on.doc'], ['save','儲存','square.and.arrow.down'],
@@ -53,9 +54,10 @@ function makeBars(s) {
       }
       const group = {panel,top,items:[],shown:false,serial:0};
       panels.push(group);
-      for (let i=top?0:3;i<(top?3:tools.length);i++) {
+      for (let i=top?0:4;i<(top?4:tools.length);i++) {
         const [id,title,symbol] = tools[i];
-        const name=tr(title);
+        if (s.isLong && id==='long') continue;
+        const name=tr(s.isLong && id==='full'?'長圖':title);
         const button = cls('UIButton').buttonWithType_(0);
         button.setTag_(i+1);
         button.setAccessibilityLabel_(id==='ocr'?tr('OCR 辨識文字'):id==='reset'?tr('重新框選'):name);
@@ -130,15 +132,19 @@ function updateBars(s, values) {
         const hidden = full && id==='reset';
         button.setHidden_(hidden);
         if (hidden) continue;
-        const width = top?(id==='cancel'?44:(inner-44)*(id==='region'?0.46:0.54)):
+        const fraction=s.isLong?(id==='region'?0.46:0.54):
+          (english?{region:0.31,full:0.41,long:0.28}:{region:0.28,full:0.36,long:0.36})[id];
+        const width = top?(id==='cancel'?44:(inner-44)*fraction):
           id==='both'?bothWidth:unit;
         button.setFrame_([x,5,width,height]);
         const selected = top && id===(full?'full':'region');
         const tint = id==='both'?[0.04,0.48,0.98,1]:selected?[1,1,1,0.21]:null;
         button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
         if (top) optional(button,'setSelected:',selected);
-        if (glyph) {
-          const contentWidth=english?(id==='region'?79:105):(id==='region'?55:71);
+        const compact=top && id!=='cancel' && w<(english?317:284);
+        if (glyph) glyph.setHidden_(compact);
+        if (glyph && !compact) {
+          const contentWidth=english?(id==='region'?76:id==='long'?65:102):(id==='region'?55:71);
           const gx = id==='cancel'?(width-20)/2:Math.max(1,(width-contentWidth)/2);
           glyph.setFrame_(top?[gx,12,20,20]:[(width-22)/2,6,22,22]);
           label.setFrame_(top?[gx+22,0,width-2*gx-22,height]:[1,30,width-2,18]);

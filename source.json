@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.4.4",
+   "version": "0.5.0",
    "author": "ting",
    "section": "Utilities",
-   "description": "框選或全螢幕截圖，支援畫筆、形狀、文字、馬賽克和 OCR。可儲存、複製或分享，存入照片後點左下角縮圖繼續編輯。\nCapture part of your screen or the whole display. Draw, add shapes and text, pixelate details, or copy text with OCR. Save, copy, or share your screenshot. Tap the thumbnail after saving to keep editing in iOS.",
-   "file": "packages/com.ting.snip-0.4.4.json",
-   "sha256": "78ea38f67a54ff7c0d574c59174b59a5e1951c864d7d037832187ef094f321e7",
+   "description": "框選、全螢幕或捲動拼接長截圖。支援畫筆、形狀、文字、馬賽克和 OCR，可儲存、複製或分享。\nCapture a region, the full screen, or a scrolling screenshot. Add markup, pixelate details, or copy text with OCR. Save, copy, or share the result.",
+   "file": "packages/com.ting.snip-0.5.0.json",
+   "sha256": "59d0f68ff48c5bea932c0868a568843a1fd4aa0039fb5f70b673f62c8127eb47",
    "icon": "icons/com.ting.snip.png"
   }
  ]

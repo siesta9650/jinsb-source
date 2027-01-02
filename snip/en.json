@@ -2,6 +2,11 @@
   "截圖範圍": "Capture mode",
   "區域": "Region",
   "全螢幕": "Full Screen",
+  "長截圖": "Scroll",
+  "長圖": "Long Image",
+  "請先清除標註再拍長截圖": "Clear markup before starting a scroll capture.",
+  "無法啟動長截圖": "Cannot start a scrolling screenshot.",
+  "畫面已變更，已取消長截圖": "Screen changed. Scroll capture cancelled.",
   "取消": "Cancel",
   "選區工具": "Selection actions",
   "重新框選": "Select again",
@@ -100,7 +105,7 @@
   "框選失敗，請重試": "Selection failed. Try again.",
   "系統不允許截圖": "Screenshots are unavailable.",
   "無法取得畫面，未儲存截圖": "Capture failed. Nothing saved.",
-  "在系統截圖編輯器中開啟": "Open in the iOS screenshot editor",
+  "在 iOS 標示中開啟": "Open in iOS Markup",
   "已儲存，無法開啟系統編輯器": "Saved. Editor unavailable.",
   "向左滑動關閉": "Swipe left to dismiss."
 }

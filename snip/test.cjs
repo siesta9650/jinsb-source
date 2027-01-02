@@ -14,7 +14,7 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
-                   presentation='service',nativeMarkup=null,windowDelay=120}={}){
+                   presentation='service',nativeMarkup=null,windowDelay=120,setup}={}){
   const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -357,6 +357,7 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     authorizationStatusForAccessLevel_:level=>{s.permissions.push(level);return photoStatus},
     sharedPhotoLibrary:()=>photoResult==='unsupported'?null:photoLibrary
   });
+  if(setup)setup(s,classes,objc);
   vm.runInNewContext(pkg.script,{cls:key=>classes[key]||null,hook:(c,k,cb)=>{s.hook[k]=cb;return true},
     callback:renderer==='absent'?undefined:fn=>{s.blocks++;return ()=>{try{fn()}catch(e){s.callbackError=e}}},
     newClass:classesAvailable?(name,base,methods)=>{s.methods=methods;return alloc({init:()=>root})}:undefined,
@@ -611,20 +612,20 @@ for(const photoResult of ['error','throw','pending']){
 for(const material of ['glass','blur']){
   const s=simulate({renderer:'ok',material});s.begin();
   assert.match(s.html,/data-tools="native"/);
-  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,9);
+  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,10);
   assert(s.panels.every(p=>p.effect===material));
   assert.deepEqual(s.panels[0].frame,[75,60,243,54]);
   assert(s.panels[1].hidden);assert(s.animations.length>0);
   s.action('layout:0,0,393,852,75,60,243,54,10,532,370,64,0,0');
   assert.deepEqual(s.panels[1].frame,[10,532,370,64]);assert(!s.panels[1].hidden);
   for(const b of s.buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
-  for(const id of [1,2,4,5,6,7,8,9])s.buttons[id-1].tap();
-  assert.deepEqual(s.returns,['region','full','reset','share','ocr','copy','save','both'].map(id=>'window.tool("'+id+'")'));
+  for(const id of [1,2,3,5,6,7,8,9,10])s.buttons[id-1].tap();
+  assert.deepEqual(s.returns,['region','full','long','reset','share','ocr','copy','save','both'].map(id=>'window.tool("'+id+'")'));
   s.action('layout:0,0,393,852,0,0,0,0,0,0,0,0,0,0');
   assert(s.panels.every(p=>p.hidden));const count=s.animations.length;
   s.action('layout:0,0,393,852,75,60,243,54,20,532,326,64,1,1');
-  assert.equal(s.animations.length,count);assert(s.buttons[3].hidden);
-  s.buttons[2].tap();assert(!s.visible);noExport(s);
+  assert.equal(s.animations.length,count);assert(s.buttons[4].hidden);
+  s.buttons[3].tap();assert(!s.visible);noExport(s);
 }
 console.log('PASS 0.3.1: native glass/blur, explicit Photos writes, exact crop and clipboard identity, denied/unsupported/failed/pending saves, lock, cancel and duplicate taps');
 
@@ -679,7 +680,7 @@ console.log('PASS 0.4.0: UIKit and Core Image compositing, chunk transfer, cance
 
 // Successful Photos completion is the only trigger for sound and preview.
 for(const action of ['save','both'])for(const full of [true,false]){
-  const s=simulate({renderer:'ok',photoResult:'pending',material:'glass',locale:'en-US'});
+  const s=simulate({renderer:'ok',photoResult:'pending',material:'glass',locale:'en-US',nativeMarkup:'nav'});
   s.begin();const frozen=s.displayed;
   const rect=full?'0,0,1179,2556':'25,71,358,109';
   s.action(action+':'+rect);
@@ -696,10 +697,11 @@ for(const action of ['save','both'])for(const full of [true,false]){
   assert(x>=0&&x<50&&w<170&&y>500&&y+h<=852);
   assert.equal(s.gesture('HomeGesture'),true);
   const button=s.buttons.at(-1);
-  assert.match(button.label,/Open in the iOS screenshot editor/);
+  assert.match(button.label,/Open in iOS Markup/);
   assert.equal(button.swipe.direction,2);
-  button.tap();button.tap();s.tick(6000);
-  assert.deepEqual(s.edits,[image]);assert.equal(s.sounds.length,1);
+  button.tap();button.tap();s.tick(100);
+  assert.equal(s.markupImage,image);assert(s.editable);s.markupClose.tap();
+  assert.equal(s.edits.length,0);assert.equal(s.sounds.length,1);
   assert.equal(s.captures,1);assert.equal(s.photos.length,1);
   assert(!s.visible);
 }
@@ -745,51 +747,58 @@ for(const event of ['swipe','timeout','lock','turn','disable','new','stock','una
   assert.equal(s.sounds.length,1);
 }
 {
-  const s=simulate({renderer:'ok',material:'glass',decodeInk:layer});
-  s.begin();s.post('1:'+packet);s.tick(450);s.buttons.at(-1).tap();s.tick(300);
+const s=simulate({renderer:'ok',material:'glass',decodeInk:layer,presentation:'direct'});
+  s.begin();s.post('1:'+packet);s.tick(450);
   assert.equal(s.edits[0].data.ink,'layer');
   assert.equal(s.edits[0],s.photos[0]);assert.equal(s.edits[0],s.writes[0]);
 }
-console.log('PASS 0.4.3 sound, thumbnail, native image handoff, swipe, lock, timeout, failure, new capture and stock action isolation');
+console.log('PASS save sound, local thumbnail compatibility, swipe, lock, timeout and stock action isolation');
 
-function savedTap(opts={}){
-  const s=simulate({renderer:'ok',material:'glass',nativeMarkup:'nav',...opts});
-  s.begin();s.action('save:25,71,679,559');
-  const button=s.buttons.at(-1);
-  button.tap();button.tap();
-  assert.equal(s.spinners,1);
-  return s;
-}
-for(const presentation of ['direct','service','noSurface']){
-  const s=savedTap({presentation,windowDelay:950});
-  s.tick(500);
+// Reproduce the device log. The system window really appeared in 0.4.4, but
+// only after tapping a local thumbnail. It must now start once at save time.
+for(const action of ['save','both'])for(const windowDelay of [0,160,620]){
+  const s=simulate({renderer:'ok',material:'glass',nativeMarkup:'nav',presentation:'direct',
+    photoResult:'pending',windowDelay});
+  s.begin();s.action(action+':25,71,563,474');
+  assert.equal(s.edits.length,0);assert(!s.thumbnail);
+  s.photoDone();s.photoDone();s.tick(260);
   assert.deepEqual(s.edits,[s.photos[0]]);
-  assert(!s.log.some(x=>x.includes('視窗已顯示')));
-  if(presentation==='direct'){
-    assert.equal(s.sent,s.env);assert.equal(s.sent.image,s.photos[0]);
-    assert.equal(s.skipSound,true);assert.equal(s.autosave,false);
-    assert.equal(s.mode,s.preheated);assert.equal(s.mode,17);
-  }else assert(!s.sent);
-  s.tick(2300);
-  assert(s.log.some(x=>x.includes('視窗已顯示')),s.log.join('\n'));
-  assert(!s.markupImage);assert.equal(s.captures,1);assert.equal(s.photos.length,1);
+  assert.equal(s.sent,s.env);assert.equal(s.sent.image,s.photos[0]);
+  assert.equal(s.skipSound,true);assert.equal(s.autosave,false);
+  assert.equal(s.mode,s.preheated);assert.equal(s.mode,17);
+  s.tick(2600);
+  assert(s.log.some(x=>x.includes('系統預覽已顯示')),s.log.join('\n'));
+  assert(!s.markupImage && !s.thumbnail && !s.spinners);
+  assert.equal(s.captures,1);assert.equal(s.photos.length,1);
   assert.equal(s.sounds.length,1);assert(!s.visible);
 }
-// Reproduce 0.4.3: the system call returns normally but no window appears.
-for(const nativeMarkup of ['nav','builtIn','exportError']){
-  const s=savedTap({windowDelay:null,nativeMarkup});
-  s.tick(1200);assert(!s.markupImage);s.tick(800);
+for(const action of ['share','copy','ocr','cancel']){
+  const s=simulate({renderer:'ok',material:'glass',presentation:'direct'});
+  s.begin();s.action(action==='cancel'?action:action+':25,71,276,250');
+  assert.equal(s.edits.length+s.sounds.length+s.photos.length,0);
+}
+for(const nativeMarkup of ['nav','builtIn','exportError','blank','empty']){
+  const s=simulate({renderer:'ok',material:'glass',nativeMarkup,language:'English',
+    presentation:'direct',windowDelay:null});
+  s.begin();s.action('save:25,71,679,559');s.tick(1000);
+  assert.equal(s.edits.length,1);assert.equal(s.thumbnail,s.photos[0]);
+  const button=s.buttons.at(-1);button.tap();button.tap();
   assert.equal(s.markupImage,s.photos[0],s.log.join('\n'));
+  assert.equal(s.edits.length,1);assert(!s.spinners);
   assert.deepEqual(s.markupImage.data.first,[25,71]);
   assert.equal(s.markupImage.data.width,679);assert.equal(s.markupImage.data.height,559);
   assert.equal(s.sounds.length,1);assert(!s.shares.length);
+  if(nativeMarkup==='blank'||nativeMarkup==='empty'){
+    s.tick(3200);assert.match(s.toast,/Editor unavailable/);assert(!s.editable);continue;
+  }
+  s.tick(120);
   assert(s.editable);assert.equal(s.toolbarHidden,false);
   assert.equal(!!s.navigation,nativeMarkup!=='builtIn');
   assert(s.visible);assert.equal(s.windowLevel,0);
   s.markupShare.tap();s.markupShare.tap();
   assert.equal(s.embedSource,false);
   if(nativeMarkup==='exportError'){
-    assert.equal(s.shares.length,0);assert.match(s.navTitle,/無法輸出/);
+    assert.equal(s.shares.length,0);assert.match(s.navTitle,/Cannot export/);
   }else{
     assert.equal(s.shares.length,1);assert(s.shares[0].data.extraMarkup);
     assert.deepEqual(s.shares[0].data.first,[25,71]);
@@ -797,32 +806,24 @@ for(const nativeMarkup of ['nav','builtIn','exportError']){
   s.markupClose.tap();assert(!s.visible);
   assert.equal(s.captures,1);assert.equal(s.photos.length,1);assert.equal(s.reads,0);
 }
-for(const event of ['lock','disable','next','earlyLock','earlyNext','closeMarkup']){
-  const s=savedTap({windowDelay:null});
-  if(!event.startsWith('early'))s.tick(event==='closeMarkup'?2300:700);
+for(const event of ['lock','disable','next']){
+  const s=simulate({renderer:'ok',material:'glass',presentation:'direct',windowDelay:null});
+  s.begin();s.action('save:25,71,276,250');
   if(event==='disable')s.enable(false);
-  else if(/next/i.test(event))s.press();
+  else if(event==='next')s.press();
   else s.lockComplete();
-  s.tick(3100);
-  if(event==='closeMarkup'){assert(s.markupImage);s.markupShare.tap();assert.equal(s.shares.length,0)}
-  else assert(!s.markupImage);
-  assert.equal(s.edits.length,event.startsWith('early')?0:1);
-  assert.equal(s.visible,/next/i.test(event));
+  s.tick(2100);
+  assert(!s.thumbnail && !s.markupImage);
+  assert.equal(s.edits.length,1);assert.equal(s.visible,event==='next');
   assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
 }
-for(const state of ['transparent','remoteMissing','unavailable','empty','blank','flash','existing']){
-  const s=savedTap({editor:state!=='unavailable',windowDelay:state==='empty'||state==='blank'?null:40,
-    nativeMarkup:state,language:'English'});
-  s[state]=true;
-  if(state==='flash'){s.tick(180);s.systemVisible=false}
-  if(state==='existing')s.systemVisible=true;
-  s.tick(5100);
-  if(state==='empty'||state==='blank'){
-    assert.match(s.toast,/Editor unavailable/);assert(!s.editable);
-  }else{
-    assert(s.editable);assert.equal(s.markupImage,s.photos[0]);
-  }
-  assert(!s.log.some(x=>x.includes('視窗已顯示')));
-  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
+{
+  const s=simulate({renderer:'ok',material:'glass',presentation:'direct',nativeMarkup:'nav',windowDelay:1300});
+  s.begin();s.action('save:25,71,563,474');s.tick(850);
+  const button=s.buttons.at(-1);
+  assert(s.visible && s.thumbnail && !s.systemVisible);
+  s.tick(500);button.tap();
+  assert(s.systemVisible && !s.visible && !s.markupImage);
+  assert.equal(s.edits.length,1);assert.equal(s.photos.length,1);assert.equal(s.captures,1);
 }
-console.log('PASS 0.4.4 native presentation, silent service, MarkupUI fallback, export, duplicate taps, dismissal and stale handoffs');
+console.log('PASS 0.5.0 single system preview after save, no second capture, silent system fallback and immediate Markup');

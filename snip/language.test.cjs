@@ -11,7 +11,8 @@ for(const [language,locale,en] of [['English','zh-TW',true],['繁體中文','en-
   s.begin();
   assert(s.html.includes('lang="'+(en?'en':'zh-Hant')+'"'));
   assert.equal(s.buttons[0].label,en?'Region':'區域');
-  assert.equal(s.buttons[8].label,en?'Save + Copy':'儲存並複製');
+  assert.equal(s.buttons[2].label,en?'Scroll':'長截圖');
+  assert.equal(s.buttons[9].label,en?'Save + Copy':'儲存並複製');
   s.post('input:'+JSON.stringify({op:'open',id:55,value:'編輯',frame:[24,120,320,60]}));
   assert.equal(s.field.value,'編輯');
   assert.deepEqual(s.buttons.slice(-2).map(b=>b.title),en?['Cancel','OK']:['取消','確定']);

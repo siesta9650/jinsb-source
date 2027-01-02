@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant" data-tools="__TOOLS__" data-input="__INPUT__">
+<html lang="zh-Hant" data-tools="__TOOLS__" data-input="__INPUT__" data-long="__LONG__">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -97,6 +97,16 @@ html:lang(en) #hint{font-size:12px;white-space:normal}
   html:lang(en) #modes #cancel{padding:0}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+#modes{max-width:calc(100vw - 20px)}
+html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
+@media(max-width:374px),(orientation:landscape) and (max-width:729px){
+  html:not([data-long="yes"]) #modes button:not(#cancel){font-size:13px;padding:0 7px;gap:3px}
+  #modes button:not(#cancel) svg{width:17px;height:17px}
+}
+@media(max-width:349px),(orientation:landscape) and (max-width:639px){
+  #modes button:not(#cancel) svg{display:none}
+  html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 8px}
+}
 @media(prefers-reduced-motion:no-preference){
   main{animation:reveal .17s ease-out}
   nav{animation:appear .21s cubic-bezier(.2,.78,.26,1)}
@@ -120,6 +130,7 @@ html:lang(en) #hint{font-size:12px;white-space:normal}
 <nav id="modes" aria-label="截圖範圍">
 <button id="region" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2" stroke-dasharray="3 3"/><path d="M9 12h6m-3-3v6"/></svg>區域</button>
 <button id="full" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><rect x="7" y="8" width="10" height="8" rx="1" fill="currentColor" stroke="none"/></svg>全螢幕</button>
+<button id="long" title="長截圖"><svg viewBox="0 0 24 24"><path d="M5 3H3v18h2M19 3h2v18h-2M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>長截圖</button>
 <button id="cancel" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
 </nav>
 <nav id="actions" aria-label="選區工具" hidden>
@@ -180,6 +191,12 @@ const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar
 const save=$('#save'), both=$('#both');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
+const isLong=document.documentElement.dataset.long==='yes';
+if(isLong){
+  $('#long').hidden=true;
+  $('#full').lastChild.textContent=tr('長圖');
+  full=true;sel={x:0,y:0,w:W,h:H};
+}
 const announce=value=>{document.title='Snip:'+(++seq)+':'+value};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function place(el,x,y){el.style.left=x+'px';el.style.top=y+'px'}
@@ -230,7 +247,7 @@ function paint(){
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
   bar.style.width=Math.min(safe.width,full?326:370)+'px';
-  for(const b of [share,reset,copy,ocr,save,both,$('#full'),$('#region')])b.disabled=busy;
+  for(const b of [share,reset,copy,ocr,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
   const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
@@ -322,6 +339,11 @@ stage.onpointercancel=stage.onlostpointercapture=e=>{
   if(drag&&drag.id===e.pointerId){sel=drag.before;drag=null;draw()}
 };
 $('#cancel').onclick=()=>{busy=true;announce('cancel')};
+$('#long').onclick=()=>{
+  if(busy||drag||isLong||markup.active())return;
+  if(markup.hasInk()){message=tr('請先清除標註再拍長截圖');draw();return}
+  busy=true;announce('long');
+};
 $('#full').onclick=()=>{
   if(busy||full||drag)return;
   previous=sel;full=true;sel={x:0,y:0,w:W,h:H};message='';draw();

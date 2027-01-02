@@ -359,5 +359,5 @@ const markup=(()=>{
       window.nextInk(id,0);
     }catch(_){window.resumeEditor('無法輸出標註，請再試一次')}
   }
-  return {active:()=>!!mode,waiting:()=>pending,fit,align,start,move,end,interrupt,reset,send,clearTransfer};
+  return {active:()=>!!mode,hasInk:()=>items.length>0,waiting:()=>pending,fit,align,start,move,end,interrupt,reset,send,clearTransfer};
 })();

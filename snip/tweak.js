@@ -30,6 +30,7 @@ __TOOLBAR__
 __PHOTOS__
 __PREVIEW__
 __NATIVE_EDIT__
+__SCROLL__
 __INK__
 __TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
@@ -58,6 +59,11 @@ __TEXT_INPUT__
     if (!s) return;
     s.preview=null;
     s.handoff=null;
+    if (s.roll) {
+      optional(s.roll.web,'stopLoading');
+      s.roll.pages.length=0;
+      s.roll=null;
+    }
     if (s.markup) {
       optional(s.markup.controller,'dismissViewControllerAnimated:completion:',false,null);
       s.markup=null;
@@ -101,7 +107,7 @@ __TEXT_INPUT__
       optional(root.view(), 'setExclusiveTouch:', true);
     }
     whenGone(win, 'setHidden:', 1);
-    poll = every(role === 'editor' ? 0.05 : 0.10, checkUI);
+    poll = every(role === 'editor' || role === 'scroll' ? 0.05 : 0.10, checkUI);
     return s;
   }
   function toast(message) {
@@ -137,7 +143,7 @@ __TEXT_INPUT__
     const k = Math.min(w/iw, h/ih);
     s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
   }
-  function edit(input) {
+  function edit(input,isLong=false,sourceApp=null) {
     close();
     english=wantsEnglish();
     if (!enabled || locked()) return;
@@ -151,6 +157,9 @@ __TEXT_INPUT__
     const wk = cls('WKWebView'), config = cls('WKWebViewConfiguration');
     if (!wk || !config) { fail('無法啟動框選介面'); return; }
     const s = createWindow(frame, Infinity, 'editor');
+    s.isLong=isLong;
+    s.sourceApp=sourceApp;
+    s.origin=frame.join();
     s.started = now();
     s.input = input;
     s.size = size;
@@ -182,6 +191,7 @@ __TEXT_INPUT__
     view.addSubview_(web);
     s.bars = makeBars(s);
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
+      .replace('__LONG__',isLong?'yes':'no')
       .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
       .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
       .replace('__INPUT__',cls('UITextView')?'native':'web')
@@ -480,6 +490,7 @@ __TEXT_INPUT__
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
+      if (s.roll) { checkScroll(s); return; }
       if (s.handoff) { checkHandoff(s); return; }
       if (s.markup) { checkMarkup(s); return; }
       if (s.preview) { maintainPreview(s); return; }
@@ -508,6 +519,10 @@ __TEXT_INPUT__
       const title = s.web.title();
       if (!title || title === s.last) return;
       s.last = title;
+      if (/^Snip:\d+:long$/.test(title)) {
+        if (!s.isLong && !s.busy && !s.text) startScroll(s);
+        return;
+      }
       const input = /^Snip:\d+:input:(.{1,8192})$/.exec(title);
       if (input) {
         try { textCommand(s,decodeURIComponent(input[1])); } catch (_) {}
@@ -576,13 +591,14 @@ __TEXT_INPUT__
   }
   function openEditor() {
     if (!enabled || locked()) return false;
-    if (opening || (session && (session.web || session.share || session.markup))) return true;
+    if (opening || (session && (session.web || session.share || session.markup || session.roll))) return true;
     opening = true;
     try {
       close();
       if (!captureAllowed()) { fail('系統不允許截圖'); return false; }
+      const sourceApp=scrollApp();
       const frozen = snapshot();
-      if (enabled && !locked()) edit(frozen);
+      if (enabled && !locked()) edit(frozen,false,sourceApp);
       return !!(session && session.web);
     } catch (e) {
       log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));
