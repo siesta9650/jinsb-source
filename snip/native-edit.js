@@ -25,6 +25,32 @@ function currentCapturer(win) {
     optional(win,'delegate') || (typeof callback==='function' && optional(app,'valueForKey:','screenCapturer'));
   return optional(presenter,'isKindOfClass:',type) ? presenter : null;
 }
+// A visible screenshot window alone does not prove that a tall image made
+// the round trip. Check the full pixel dimensions and a bounded render of
+// the actual surface before handing it to the system screenshot editor.
+function prepareLongPreview(env,image) {
+  const scale=Number(image.scale()),size=image.size().map(n=>Math.round(n*scale));
+  const [w,h]=size;
+  if (!(scale>0 && w>0 && h>0 && w*h<=16000000)) return false;
+  optional(env,'setImagePixelSize:',size);
+  optional(env,'setImageScale:',scale);
+  const metadata=optional(env,'imagePixelSize');
+  if (!Array.isArray(metadata) || metadata.join()!==size.join() ||
+      Number(optional(env,'imageScale'))!==scale) return false;
+  const surface=optional(env,'imageSurface'),ui=cls('UIImage');
+  if (!surface) return false;
+  optional(surface,'setScale:',scale);
+  const decoded=optional(ui,'ss_imageFromImageSurface:',surface) ||
+    optional(ui,'ss_cgImageBackedImageFromImageSurface:',surface);
+  const points=optional(decoded,'size'),ratio=Number(optional(decoded,'scale'));
+  if (!Array.isArray(points) || points.map(n=>Math.round(n*ratio)).join()!==size.join()) return false;
+  const k=Math.min(1,96/w,288/h),pw=Math.max(1,Math.round(w*k)),ph=Math.max(1,Math.round(h*k));
+  const sample=bitmap=>drawBitmap({bitmap},[0,0,pw,ph],pw,ph,1,null,true);
+  const source=sample(image),received=sample(decoded);
+  if (!source || !received || !source.length() || !optional(source,'isEqualToData:',received)) return false;
+  log('Snip · 長圖系統預覽尺寸與取樣相符 '+size.join('×'));
+  return true;
+}
 function presentSavedImage(h) {
   const presenter=h.capturer, send='_sendEnvironmentDescription:withCompletion:';
   if (!presenter || typeof callback!=='function' || !presenter.respondsToSelector_(send)) return false;
@@ -35,6 +61,10 @@ function presentSavedImage(h) {
     if (!surface) return false;
     optional(env,'setImageSurface:',surface);
     if (!optional(env,'imageSurface')) return false;
+  }
+  if (h.isLong && !prepareLongPreview(env,h.image)) {
+    log('Snip · 長圖系統預覽無法驗證，保留原圖');
+    return false;
   }
   const options=cls('SSScreenCapturerPresentationOptions')?.alloc().init();
   if (!options) return false;
@@ -55,14 +85,7 @@ function presentSavedImage(h) {
 // editor belong to the same presentation. A tap never starts a second one.
 function previewAfterSave(image,message,copyFailed,isLong=false) {
   if (!enabled || locked()) return;
-  // A visible system screenshot window can still contain a blank surface
-  // for a stitched image. Keep both the thumbnail and tap on the UIImage path.
-  if (isLong) {
-    log('Snip · 長截圖使用成品縮圖');
-    showSavedPreview(image,message,copyFailed,null,true);
-    return;
-  }
-  const h={image,message,copyFailed};
+  const h={image,message,copyFailed,isLong};
   try {
     const win=screenshotWindow(h);
     h.capturer=currentCapturer(win);
@@ -79,7 +102,7 @@ function previewAfterSave(image,message,copyFailed,isLong=false) {
   } catch (_) {
     log('Snip · 系統預覽無法接收成品');
   }
-  showSavedPreview(image,message,copyFailed);
+  showSavedPreview(image,message,copyFailed,null,isLong);
 }
 function checkHandoff(s) {
   const h=s.handoff;
@@ -90,22 +113,17 @@ function checkHandoff(s) {
     // Compatibility only. If no system window was ever visible, a local
     // thumbnail can open Markup directly without another capture request.
     log('Snip · 系統無預覽視窗，改用本機縮圖');
-    showSavedPreview(h.image,h.message,h.copyFailed,h.capturer);
+    showSavedPreview(h.image,h.message,h.copyFailed,h.capturer,h.isLong);
   }
 }
 
 // MarkupUI is the iOS annotation controller. Keep the image in memory and
 // offer the rendered result only through an explicit system share action.
-function markupUnavailable(longImage) {
+function markupUnavailable() {
   if (!enabled || locked()) { close();return; }
-  if (longImage) {
-    // The user has already saved this bitmap. Reopen the long-image review
-    // without a new capture, Photos read or automatic save.
-    try { edit(longImage,true);return; } catch (_) {}
-  }
   fail('已儲存，無法開啟系統編輯器');
 }
-function openMarkup(image,isLong=false) {
+function openMarkup(image) {
   if (!enabled || locked()) return;
   let stage='framework';
   try {
@@ -135,8 +153,7 @@ function openMarkup(image,isLong=false) {
     nav.setRightBarButtonItem_(share);
     stage='window';
     const s=createWindow(screen.bounds(),Infinity,'markup');
-    s.markup={controller,target,cancel,share,nav,scale:image.scale(),deadline:now()+3000,
-      longImage:isLong?image:null};
+    s.markup={controller,target,cancel,share,nav,scale:image.scale(),deadline:now()+3000};
     s.root=root;
     s.win.setWindowLevel_(0);
     s.win.setRootViewController_(root);
@@ -144,7 +161,7 @@ function openMarkup(image,isLong=false) {
     log('Snip · 開啟 iOS 標示');
   } catch (_) {
     log('Snip · 標示無法開啟 '+stage);
-    markupUnavailable(isLong?image:null);
+    markupUnavailable();
   }
 }
 function checkMarkup(s) {
@@ -163,7 +180,7 @@ function checkMarkup(s) {
     log('Snip · iOS 標示已顯示');
   } else if (now()>=m.deadline) {
     log('Snip · 標示載入逾時');
-    markupUnavailable(m.longImage);
+    markupUnavailable();
   }
 }
 function markupAction(owner,item,key) {

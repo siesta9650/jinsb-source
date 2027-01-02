@@ -45,7 +45,6 @@ __TRANSLATION__
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
         'snipTool:':['v24@0:8@16',toolPressed],
         'snipFinishText:':['v24@0:8@16',finishNativeText],
-        'snipCloseTranslation:':['v24@0:8@16',finishTranslation],
         'snipOpenPreview:':['v24@0:8@16',openPreview],
         'snipHidePreview:':['v24@0:8@16',hidePreview],
         'snipCloseMarkup:':['v24@0:8@16',closeMarkup],
@@ -60,7 +59,6 @@ __TRANSLATION__
     session = null;
     if (poll) { poll(); poll = null; }
     if (!s) return;
-    if (s.translation) closeTranslation(s);
     if (s.google) stopGoogle(s);
     s.preview=null;
     s.handoff=null;
@@ -149,7 +147,7 @@ __TRANSLATION__
     const k = Math.min(w/iw, h/ih);
     s.image.setFrame_([(w-iw*k)/2, (h-ih*k)/2, iw*k, ih*k]);
   }
-  function edit(input,isLong=false) {
+  function edit(input,isLong=false,full=false) {
     close();
     english=wantsEnglish();
     if (!enabled || locked()) return;
@@ -199,6 +197,7 @@ __TRANSLATION__
     web.loadHTMLString_baseURL_(editor.replace('__SIZE__', JSON.stringify(size))
       .replace('__CONNECT__',googleOrigin(s.translator))
       .replace('__LONG__',isLong?'yes':'no')
+      .replace('__FULL__',full?'yes':'no')
       .replace('lang="zh-Hant"',english?'lang="en"':'lang="zh-Hant"')
       .replace('/*__WORDS__*/{}',()=>english?JSON.stringify(translations):'{}')
       .replace('__INPUT__',cls('UITextView')?'native':'web')
@@ -472,7 +471,7 @@ __TRANSLATION__
         return;
       }
       if (action === 'ocr' || action === 'translate') {
-        const google=action==='translate' && s.translator!=='ios';
+        const google=action==='translate';
         let text;
         try { text = recognize(result.image,google); }
         catch (_) {
@@ -484,7 +483,6 @@ __TRANSLATION__
         after(0.05, () => {
           if (!stillEditing(s)) return;
           if (google) { offerGoogle(s,text,rect,result.image); return; }
-          if (action === 'translate') { presentTranslation(s,text); return; }
           try { cls('UIPasteboard').generalPasteboard().setString_(text); }
           catch (_) { resume(s,'無法複製文字'); return; }
           log('Snip · 已複製辨識文字');
@@ -532,7 +530,6 @@ __TRANSLATION__
         s.web.setFrame_(frame);
         fitImage(s);
       }
-      if (s.translation) { checkTranslation(s); return; }
       if (s.google) { checkGoogle(s); return; }
       if (!s.ready && now() - s.started > 6000) { fail('框選介面載入逾時'); return; }
       const title = s.web.title();
@@ -618,8 +615,13 @@ __TRANSLATION__
     try {
       close();
       if (!captureAllowed()) { fail('系統不允許截圖'); return false; }
+      const mode=pref('captureMode');
+      if (mode==='長截圖 / Scroll') {
+        startScroll();
+        return !!session?.roll;
+      }
       const frozen = snapshot();
-      if (enabled && !locked()) edit(frozen);
+      if (enabled && !locked()) edit(frozen,false,mode==='全螢幕 / Full screen');
       return !!(session && session.web);
     } catch (e) {
       log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));

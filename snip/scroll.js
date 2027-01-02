@@ -7,24 +7,25 @@ function scrollFrame(frame) {
   const width=Math.min(w-24,356);
   return [Math.floor((w-width)/2),h-96-(h>w?46:26),width,96];
 }
-function startScroll(editorSession) {
-  const [width,height]=editorSession.size;
+function startScroll(editorSession=null) {
   const screenFrame=screen.bounds();
-  if (screenFrame.join()!==editorSession.origin || !captureAllowed()) {
+  if (editorSession && (screenFrame.join()!==editorSession.origin || !captureAllowed())) {
     resume(editorSession,'無法啟動長截圖');return;
   }
-  dismiss(editorSession,()=>{
+  const open=()=>{
     try {
+      if (!enabled || locked()) return;
+      english=wantsEnglish();
       const frame=scrollFrame(screenFrame);
       const s=createWindow(frame,Infinity,'scroll');
       const config=cls('WKWebViewConfiguration').alloc().init();
       const store=cls('WKWebsiteDataStore');
       if (store) config.setWebsiteDataStore_(store.nonPersistentDataStore());
       const web=cls('WKWebView').alloc().initWithFrame_configuration_([0,0,frame[2],frame[3]],config);
-      // The screenshot used by the frozen editor is never a scroll page.
-      // Let the user position the live app before tapping Start.
-      s.roll={web,app:null,screenFrame,width,height,total:0,seq:0,serial:0,
-        bytes:0,started:now(),pages:[],maxHeight:Math.min(15500,Math.floor(15000000/width))};
+      // Direct entry has no initial screenshot. Size the stitch from the first
+      // clean image after Start, including on devices with display zoom.
+      s.roll={web,app:null,screenFrame,direct:!editorSession,width:0,height:0,total:0,seq:0,serial:0,
+        bytes:0,started:now(),pages:[],maxHeight:0};
       web.setOpaque_(false);
       web.setBackgroundColor_(clear());
       optional(web,'setUnderPageBackgroundColor:',clear());
@@ -32,11 +33,14 @@ function startScroll(editorSession) {
       scroll.setBackgroundColor_(clear());scroll.setContentInsetAdjustmentBehavior_(2);
       scroll.setScrollEnabled_(false);scroll.setBounces_(false);
       s.root.view().addSubview_(web);
-      web.loadHTMLString_baseURL_(english?scrollHTML.replace('lang="zh-Hant"','lang="en"'):scrollHTML,null);
+      const html=scrollHTML.replace('__DIRECT__',editorSession?'no':'yes');
+      web.loadHTMLString_baseURL_(english?html.replace('lang="zh-Hant"','lang="en"'):html,null);
       s.win.setHidden_(false);
       log('Snip · 長截圖等待選擇起點');
     } catch (_) { fail('無法啟動長截圖'); }
-  });
+  };
+  if (editorSession) dismiss(editorSession,open);
+  else open();
 }
 function currentScroll(s) {
   if (session!==s || !s.roll) return false;
@@ -84,7 +88,7 @@ function scrollProbe(page,height) {
   if (!probe) throw Error();
   return page.probe=probe;
 }
-function nextPage(s) {
+function nextPage(s,mode='add') {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
   const first=!r.pages.length;
@@ -114,9 +118,14 @@ function nextPage(s) {
         if (session===s) s.win.setHidden_(false);
       }
       if (!currentScroll(s)) return;
+      if (first && (mode==='region'||mode==='full')) {
+        edit(image,false,mode==='full');return;
+      }
       const size=image.size().map(v=>Math.round(v*image.scale()));
-      if (size[0]!==r.width || size[1]!==r.height) { scrollState(s,'retry');return; }
       if (first) {
+        if (size.length!==2 || !size.every(v=>Number.isInteger(v)&&v>0)) throw Error();
+        [r.width,r.height]=size;
+        r.maxHeight=Math.min(15500,Math.floor(15000000/r.width));
         r.scale=image.scale();r.total=r.height;
         r.pages.push({image,delta:0,cut:0});
         r.pending=null;
@@ -125,6 +134,7 @@ function nextPage(s) {
         scrollState(s,'ready');
         return;
       }
+      if (size[0]!==r.width || size[1]!==r.height) { scrollState(s,'retry');return; }
       const previous=r.pages[r.pages.length-1];
       const page={image};
       r.pending.page=page;
@@ -232,7 +242,7 @@ function checkScroll(s) {
     scrollState(s,r.pending.finishing?'finishFailed':'retry');
   }
   const title=r.web.title()||'';
-  const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry))$/.exec(title);
+  const cmd=/^Scroll:(\d+):(ready|cancel|region|full|add|undo|done|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry))$/.exec(title);
   if (!cmd || +cmd[1]<=r.seq) return;
   r.seq=+cmd[1];
   const op=cmd[2];
@@ -243,6 +253,7 @@ function checkScroll(s) {
   if (cmd[3]) { appendPage(s,+cmd[3],cmd[4]);return; }
   if (r.pending) return;
   if (op==='add') { nextPage(s);return; }
+  if (r.direct && !r.pages.length && (op==='region'||op==='full')) { nextPage(s,op);return; }
   if (!r.pages.length) return;
   if (op==='undo') undoPage(s);
   if (op==='done') finishScroll(s);

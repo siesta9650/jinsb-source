@@ -53,7 +53,7 @@ function showSavedPreview(image,message,copyFailed,capturer=null,isLong=false) {
     optional(layer,'setShadowRadius:',8);
     optional(layer,'setShadowOffset:',[0,3]);
     button.setIsAccessibilityElement_(true);
-    button.setAccessibilityLabel_(tr(message)+'. '+tr('在 iOS 標示中開啟'));
+    button.setAccessibilityLabel_(tr(message)+'. '+tr(isLong?'重新編輯長截圖':'在 iOS 標示中開啟'));
     optional(button,'setAccessibilityHint:',tr('向左滑動關閉'));
     button.addTarget_action_forControlEvents_(target,'snipOpenPreview:',64);
     button.addSubview_(photo);
@@ -110,7 +110,14 @@ function openPreview(owner,orig,button) {
       !optional(button,'isEqual:',p.button)) return;
   if (!enabled || locked()) { close(); return; }
   if (p.capturer && showingScreenshot(screenshotWindow(p))) { close(); return; }
-  log('Snip · 本機縮圖直接開啟標示');
   close();
-  openMarkup(p.image,p.isLong);
+  if (p.isLong) {
+    // A long image that cannot use the normal system presenter should still
+    // be editable over the current app, using the original saved pixels.
+    log('Snip · 本機縮圖重新編輯長截圖');
+    try { edit(p.image,true); } catch (_) { markupUnavailable(); }
+    return;
+  }
+  log('Snip · 本機縮圖直接開啟標示');
+  openMarkup(p.image);
 }

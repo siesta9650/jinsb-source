@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant" data-tools="__TOOLS__" data-input="__INPUT__" data-long="__LONG__">
+<html lang="zh-Hant" data-tools="__TOOLS__" data-input="__INPUT__" data-long="__LONG__" data-full="__FULL__">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src __CONNECT__; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -226,6 +226,8 @@ const isLong=document.documentElement.dataset.long==='yes';
 if(isLong){
   $('#long').hidden=true;
   $('#full').lastChild.textContent=tr('長圖');
+}
+if(isLong||document.documentElement.dataset.full==='yes'){
   full=true;sel={x:0,y:0,w:W,h:H};
 }
 const announce=value=>{document.title='Snip:'+(++seq)+':'+value};

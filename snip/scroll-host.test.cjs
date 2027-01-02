@@ -39,18 +39,32 @@ function start(options={},install){
       const make=classes.UIGraphicsImageRenderer.alloc().initWithSize_format_;
       classes.UIGraphicsImageRenderer.alloc().initWithSize_format_=(...args)=>{
         const renderer=make(...args),png=renderer.PNGDataWithActions_;
-        renderer.PNGDataWithActions_=fn=>({...png(fn),rows:s.thumb.data.rows,length:()=>s.large?34*1024*1024:310000});
+        renderer.PNGDataWithActions_=fn=>{
+          const data=png(fn),rows=s.thumb.data.rows;
+          return objc({...data,rows,length:()=>s.large?34*1024*1024:310000,
+            isEqualToData_:other=>rows.join()===other.rows.join()});
+        };
         return renderer;
       };
       classes.SSScreenCaptureAbilityCheck.abilityCheck=()=>objc({isAbleToTakeScreenshots:()=>s.permitted});
       const app=classes.UIApplication.sharedApplication();
       app._accessibilityFrontMostApplication=()=>objc({bundleIdentifier:()=>s.app});
       classes.UIApplication.sharedApplication=()=>app;
+      ui.ss_imageFromImageSurface_=surface=>{
+        assert.equal(surface,s.env.imageSurface());
+        if(options.surface==='missing')return null;
+        const img=s.env.image, pixels=img.data;
+        const rows=options.surface==='blank'?pixels.rows.map(()=>0):pixels.rows;
+        return ui.imageWithCGImage_scale_orientation_({...pixels,rows,
+          height:options.surface==='short'?height:pixels.height},img.scale(),0);
+      };
       install?.(s,classes,objc);
     },...options});
-  s.begin();s.action('long');
+  const direct=options.captureMode==='長截圖 / Scroll';
+  if(options.trigger){s.triple();s.tick(400)}else s.begin();
+  if(!direct)s.action('long');
   assert.match(s.html,/function scrollMatch/);
-  assert.equal(s.captures,1);assert(s.visible);
+  assert.equal(s.captures,direct?0:1);assert(s.visible);
   assert(s.windowFrame[2]<=356 && s.windowFrame[3]===96);
   assert(s.gesture('HomeGesture'));
   let seq=0,id=0;
@@ -72,6 +86,26 @@ function start(options={},install){
   return s;
 }
 if(require.main!==module){module.exports={start};return}
+for(const trigger of [undefined,'三按側鍵 / Triple-click']){
+  for(const mode of ['cancel','region','full','start']){
+    const s=start({trigger,captureMode:'長截圖 / Scroll'});
+    s.offset=237;s.tick(5000);
+    assert.equal(s.captures,0);assert(s.html.includes('data-direct="yes"'));
+    if(mode==='start'){
+      s.first();s.add(914);s.command('done',350);
+      assert.equal(s.captures,2);assert.equal(s.displayed.data.height,3470);
+      assert.equal(s.displayed.data.rows[400],637);assert(s.html.includes('data-long="yes"'));
+    }else{
+      s.command(mode,350);assert.equal(s.captures,mode==='cancel'?0:1);
+      if(mode!=='cancel'){
+        assert(s.html.includes('data-full="'+(mode==='full'?'yes':'no')+'"'));
+        assert.equal(s.displayed.data.rows[400],637);
+      }
+    }
+    assert.equal(s.photos.length+s.writes.length+s.strings.length+s.edits.length,0);
+    assert(s.triggerStates.every(v=>!v));
+  }
+}
 {
   const s=start();
   s.offset=1847;s.tick(16000);
@@ -133,9 +167,9 @@ for(const action of ['save','both','copy','share','ocr','translate']){
   }
   else assert.deepEqual(img.data.rows,rows);
   const save=action==='save'||action==='both';
-  assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,0);assert.equal(!!s.thumbnail,save);
+  assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,Number(save));assert(!s.thumbnail);
   assert.equal(s.sounds.length,Number(save));
-  if(save)assert.notEqual(s.thumbnail,img);
+  if(save)assert.equal(s.edits[0],img);
   assert.equal(s.captures,6);
 }
 for(const event of ['cancel','lock','disable','denied','switch','turn','timeout','same','bad','budget']){
@@ -224,8 +258,7 @@ for(const failure of ['lost','throw']){
 }
 console.log('PASS no implicit shots, removed commands ignored, visible controls and timeout recovery');
 
-// Long saves must never request a system screenshot surface. Use the actual
-// saved bitmap for Markup even when the system presenter claims to be ready.
+// A good full-size image follows exactly the ordinary screenshot handoff.
 for(const [action,steps] of [
   ['save',[1093,1366,1028,1215]],
   ['both',[1346,1314,1081,1704,1384]],
@@ -236,36 +269,40 @@ for(const [action,steps] of [
   const h=height+s.offset;
   s.command('done',350);
   s.action(action+':0,0,'+width+','+h);
-  assert(!s.thumbnail && !s.markupImage);
-  s.photoDone();s.photoDone();s.tick(400);
-  const output=s.photos[0],small=s.thumbnail.data;
-  assert(s.visible && !s.env && !s.systemVisible);
+  assert(!s.sent&&!s.thumbnail&&!s.markupImage);
+  s.photoDone();s.photoDone();s.tick(750);
+  const output=s.photos[0];
+  assert(s.systemVisible&&!s.thumbnail&&!s.markupImage,s.log.join('\n'));
+  assert.deepEqual(s.pixelSize,[width,h]);assert.equal(s.imageScale,output.scale());
+  assert.equal(s.mode,s.preheated);assert(s.skipSound);assert(!s.autosave);
+  assert.equal(s.sent.image,output);assert.equal(s.edits.length,1);
+  assert.equal(s.edits[0].data.rows[4500],4500);
+  if(action==='both')assert.equal(s.writes[0],output);
+  assert.equal(s.captures,steps.length+2);assert.equal(s.reads,0);
+  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
+}
+for(const options of [{surface:'blank'},{surface:'short'},{surface:'missing'},
+                      {presentation:'noSurface'},{windowDelay:null},{presentation:'service'}]){
+  const s=start({...options,nativeMarkup:'nav'});
+  s.first();s.add(1000);s.add(1050);s.command('done',350);
+  s.action('save:0,0,1179,4606');s.tick(1100);
+  assert.equal(s.edits.length,options.windowDelay===null?1:0);
+  assert(s.visible && s.thumbnail && !s.systemVisible);
+  const small=s.thumbnail.data;
   assert(small.height<=504 && small.width>0 && small.height>0);
-  assert(Math.abs(small.width-width*small.height/h)<1);
+  assert(Math.abs(small.width-width*small.height/4606)<1);
   assert.equal(small.rows[0],'header');assert.equal(small.rows.at(-1),'footer');
   const mid=Math.floor(small.height/2);
-  assert.equal(small.rows[mid],Math.floor((mid+.5)*h/small.height));
-  if(action==='both')assert.equal(s.writes[0],output);
-  const button=s.buttons.at(-1);button.tap();button.tap();s.tick(150);
-  assert.equal(s.markupImage,output);
-  assert.equal(s.markupImage.data.height,h);assert(s.editable);
-  assert.equal(s.markupImage.data.rows[4500],4500);
-  assert.equal(s.captures,steps.length+2);assert.equal(s.reads,0);
-  assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);assert.equal(s.edits.length,0);
-  s.markupClose.tap();assert(!s.visible);
-}
-for(const nativeMarkup of [null,'blank','empty']){
-  const s=start({nativeMarkup});
-  s.first();s.add(1000);s.add(1050);s.command('done',350);
-  s.action('save:0,0,1179,4606');
-  s.buttons.at(-1).tap();s.tick(3250);
+  assert.equal(small.rows[mid],Math.floor((mid+.5)*4606/small.height));
+  const button=s.buttons.at(-1);button.tap();button.tap();s.tick(400);
   assert(s.visible && s.html.includes('data-long="yes"'));
+  assert(!s.markupImage);assert.equal(s.windowLevel,2001);
   assert.equal(s.displayed,s.photos[0]);assert.equal(s.photos.length,1);
   assert.equal(s.captures,4);assert.equal(s.sounds.length,1);
   s.action('cancel');
 }
 for(const event of ['timeout','swipe','lock','disable','error']){
-  const s=start({nativeMarkup:'nav',photoResult:event==='error'?'error':'success'});
+  const s=start({surface:'blank',nativeMarkup:'nav',photoResult:event==='error'?'error':'success'});
   s.first();s.add(1093);s.command('done',350);
   s.action('save:0,0,1179,3649');
   if(event==='error'){
@@ -279,12 +316,19 @@ for(const event of ['timeout','swipe','lock','disable','error']){
   assert(!s.visible&&!s.markupImage);
   assert.equal(s.photos.length,1);assert.equal(s.captures,3);
 }
-{
-  const s=start({nativeMarkup:'builtIn'});
+for(const surface of ['valid','blank']){
+  const s=start({surface,nativeMarkup:'builtIn'});
   s.first();s.add(900);s.command('done',350);
-  s.action('both:47,239,810,2950');s.buttons.at(-1).tap();s.tick(150);
-  assert.equal(s.markupImage,s.photos[0]);assert.equal(s.markupImage,s.writes[0]);
-  assert.equal(s.markupImage.data.width,810);assert.equal(s.markupImage.data.height,2950);
-  assert.equal(s.thumbnail.data.rows[0],239+Math.floor(.5*2950/s.thumbnail.data.height));
+  s.action('both:47,239,810,2950');s.tick(400);
+  const img=s.photos[0];
+  assert.equal(img,s.writes[0]);
+  assert.deepEqual(s.pixelSize,[810,2950]);
+  assert.equal(img.data.width,810);assert.equal(img.data.height,2950);
+  if(surface==='valid'){
+    assert.equal(s.sent.image,img);assert(!s.thumbnail);
+  }else{
+    assert.equal(s.thumbnail.data.rows[0],239+Math.floor(.5*2950/s.thumbnail.data.height));
+    s.buttons.at(-1).tap();s.tick(150);assert.equal(s.displayed,img);
+  }
 }
-console.log('PASS long thumbnails, full-resolution Markup, crop, save + copy, and long editor fallback');
+console.log('PASS full-resolution system handoff, mismatched and blank previews, cropped long saves and local editor fallback');

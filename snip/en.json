@@ -38,7 +38,6 @@
   "無法套用譯文，請縮小選區": "Cannot apply translation. Select a smaller area.",
   "翻譯圖片中的文字": "Translate text in the image",
   "正在準備翻譯…": "Preparing translation…",
-  "長按文字，從選單選擇「翻譯」": "Touch and hold the text, then choose Translate",
   "無法開啟翻譯，請再試一次": "Cannot open Translate. Try again.",
   "複製圖片": "Copy image",
   "複製": "Copy",
@@ -131,6 +130,7 @@
   "系統不允許截圖": "Screenshots are unavailable.",
   "無法取得畫面，未儲存截圖": "Capture failed. Nothing saved.",
   "在 iOS 標示中開啟": "Open in iOS Markup",
+  "重新編輯長截圖": "Edit scrolling screenshot again",
   "已儲存，無法開啟系統編輯器": "Saved. Editor unavailable.",
   "向左滑動關閉": "Swipe left to dismiss."
 }

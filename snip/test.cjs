@@ -20,12 +20,12 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
                    png='ok',tiff=false,jpeg=false,onDraw=null,material=null,photoStatus=3,
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
-                   translateEngine='Google Translate',translateTarget='繁體中文',googleCloudKey='',boxes,
+                   captureMode,translateEngine='Google Translate',translateTarget='繁體中文',googleCloudKey='',boxes,
                    presentation='service',nativeMarkup=null,windowDelay=120,setup}={}){
   const s={trigger,guided,systemTriples:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
-    ocr:[],strings:[],lines,translateEngine,translateTarget,googleCloudKey,boxes,
+    ocr:[],strings:[],lines,captureMode,translateEngine,translateTarget,googleCloudKey,boxes,
     keys:[],displayed:null,orientation:0,attempts:[],draws:[],blocks:0};
   s.tick=ms=>{
     const end=s.t+ms;
@@ -256,6 +256,8 @@ function simulate({trigger,three='action',guided=false,available=true,backing='c
     s.capturer=objc({isKindOfClass_:type=>type===classes.SSScreenCapturer,screenshotsWindow:()=>win,
       _environmentDescriptionFromImage_:image=>{
         s.env=objc({image,imageSurface:()=>presentation==='direct'?surface:null,
+          setImagePixelSize_:size=>s.pixelSize=Array.from(size),imagePixelSize:()=>s.pixelSize,
+          setImageScale_:scale=>s.imageScale=scale,imageScale:()=>s.imageScale,
           setPresentationMode_:n=>s.mode=n,setSkipShutterSound_:v=>s.skipSound=v,
           setCanAutosaveToFiles_:v=>s.autosave=v});
         return s.env;
@@ -509,7 +511,30 @@ for(const opts of [{vision:false},{vision:'failed'},{lines:[]},{lines:['  ']}]){
 }
 const trigger='三按側鍵 / Triple-click';
 assert.equal(pkg.name,'Screen Snip');
-assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','saveSound','translateEngine','translateTarget','googleCloudKey']);
+assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language','trigger','captureMode','saveSound','translateEngine','translateTarget','googleCloudKey']);
+const captureMode=pkg.prefs.find(p=>p.key==='captureMode');
+assert.deepEqual(captureMode.options,['區域 / Region','全螢幕 / Full screen','長截圖 / Scroll']);
+assert.equal(captureMode.default,captureMode.options[0]);
+for(const via of [undefined,trigger]){
+  const s=simulate({trigger:via});
+  for(const mode of [undefined,'obsolete',...captureMode.options]){
+    s.captureMode=mode;s.change();
+    const count=s.captures;
+    if(via)s.triple();else s.press();
+    s.tick(400);
+    assert(s.visible);assert.equal(s.systemTriples+s.stock,0);
+    if(mode===captureMode.options[2]){
+      assert(s.html.includes('data-direct="yes"'));assert.equal(s.captures,count);
+      s.title='Scroll:1:cancel';s.tick(120);
+    } else {
+      assert.equal(s.captures,count+1);
+      assert(s.html.includes('data-full="'+(mode===captureMode.options[1]?'yes':'no')+'"'));
+      s.action('cancel');
+    }
+    assert(!s.visible);noExport(s);
+  }
+}
+console.log('PASS both triggers, live default mode changes, zero initial scroll captures');
 assert.equal(pkg.prefs.find(p=>p.key==='translateEngine').default,'Google Translate');
 assert.equal(pkg.prefs.find(p=>p.key==='googleCloudKey').default,'');
 assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['截圖鍵 / Screenshot',trigger]);

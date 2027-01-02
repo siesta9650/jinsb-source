@@ -3,6 +3,7 @@ const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const build=require('./build.cjs');
 const {start}=require('./scroll-host.test.cjs');
+const simulate=require('./test.cjs');
 const useWebKit=process.argv.includes('--webkit');
 
 function samplePages(){
@@ -108,6 +109,39 @@ async function scrollFlow(browser,mode){
   const browser=useWebKit?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   try{
     for(const mode of ['manual','unavailable'])await scrollFlow(browser,mode);
+    // Verify the actual packaged pages received on a shortcut, not just
+    // manually toggling Full screen after the region editor has opened.
+    for(const [width,language] of [[296,'English'],[356,'繁體中文']]){
+      const s=start({captureMode:'長截圖 / Scroll',language});
+      const direct=await browser.newPage({viewport:{width,height:96},hasTouch:true,isMobile:true});
+      direct.setDefaultTimeout(3000);
+      await direct.setContent(s.html);
+      assert(await direct.locator('#full').isDisabled());
+      for(const choice of ['region','full']){
+        await direct.evaluate(()=>scrollState(0,0,'position'));
+        assert(await direct.locator('#'+choice).isVisible());
+        assert(await direct.evaluate(()=>document.body.scrollWidth<=innerWidth &&
+          [...document.querySelectorAll('button:not([hidden])')].every(el=>
+            el.clientWidth>=44 && el.clientHeight>=44 && el.scrollWidth<=el.clientWidth+1)));
+        await direct.locator('#'+choice).tap();
+        assert((await direct.title()).endsWith(':'+choice));
+      }
+      await direct.evaluate(()=>scrollState(1,2556,'ready'));
+      assert(await direct.locator('#region').isHidden()&&await direct.locator('#full').isHidden());
+      await direct.close();
+      const host=simulate({captureMode:'全螢幕 / Full screen',language});host.begin();
+      const p=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+      await p.setContent(host.html);
+      assert.equal(await p.locator('#full').getAttribute('aria-pressed'),'true');
+      assert(await p.locator('#actions').isVisible()&&await p.locator('#long').isVisible());
+      assert.equal(await p.locator('output').textContent(),'1179 × 2556');
+      await p.locator('#region').tap();
+      assert(await p.locator('#actions').isHidden());
+      await p.locator('#full').tap();await p.locator('#copy').tap();
+      assert.match(await p.title(),/:copy:0,0,1179,2556$/);
+      await p.close();
+    }
+    console.log('PASS direct Scroll and Full screen defaults, short toolbars and switching before capture');
     for(const [width,lang] of [[296,'en'],[356,'zh-Hant']]){
       const page=await browser.newPage({viewport:{width,height:96},hasTouch:true,isMobile:true});
       page.setDefaultTimeout(4500);

@@ -28,7 +28,7 @@ for(const event of ['lock','disable','timeout','switch','missing','empty','wrong
   if(event==='lock'){s.locked=true;s.tick(60)}
   if(event==='disable')s.enable(false);
   if(event==='timeout')s.tick(6100);
-  if(event==='switch'){s.translateEngine='iOS Translate';s.action('google:1:start')}
+  if(event==='switch'){s.translateEngine='Google Translate';s.action('google:1:start')}
   if(event==='wrongID'){s.action('google:2:start');s.action('google:1:close')}
   if(event==='lock'||event==='disable')assert(!s.visible);
   else assert.match(s.returns.at(-1),/resumeEditor/);

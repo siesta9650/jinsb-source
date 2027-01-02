@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.6.1",
+   "version": "0.6.2",
    "author": "ting",
    "section": "Utilities",
-   "description": "框選、全螢幕或手動拼接長截圖。可用 Google 翻譯覆蓋原文，或開啟 iOS 內建翻譯。支援標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google translations or open iOS Translate. Annotate, pixelate, extract text, save, copy, or share.",
-   "file": "packages/com.ting.snip-0.6.1.json",
-   "sha256": "4c1e7b0d177ab3e14d09c547f92e2dfa03cb33e364c33acb6897658ad03a4a87",
+   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google translations, annotate, pixelate, extract text, save, copy, or share.",
+   "file": "packages/com.ting.snip-0.6.2.json",
+   "sha256": "8b0344503976d3b2a9af4369c58342109b752b5dbe9737c48dd7349c8c6ed019",
    "icon": "icons/com.ting.snip.png"
   }
  ]
