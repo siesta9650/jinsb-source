@@ -28,42 +28,71 @@ function currentCapturer(win) {
 // A visible screenshot window alone does not prove that a tall image made
 // the round trip. Check the full pixel dimensions and a bounded render of
 // the actual surface before handing it to the system screenshot editor.
-function prepareLongPreview(env,image) {
-  const scale=Number(image.scale()),size=image.size().map(n=>Math.round(n*scale));
+function checkLongSurface(env,image,size) {
+  const scale=Number(image.scale());
   const [w,h]=size;
-  if (!(scale>0 && w>0 && h>0 && w*h<=16000000)) return false;
+  if (!(scale>0 && w>0 && h>0 && w*h<=16000000)) return '無效尺寸';
   optional(env,'setImagePixelSize:',size);
   optional(env,'setImageScale:',scale);
   const metadata=optional(env,'imagePixelSize');
   if (!Array.isArray(metadata) || metadata.join()!==size.join() ||
-      Number(optional(env,'imageScale'))!==scale) return false;
+      Number(optional(env,'imageScale'))!==scale) return '尺寸或比例不符';
   const surface=optional(env,'imageSurface'),ui=cls('UIImage');
-  if (!surface) return false;
+  if (!surface) return '無影像表面';
   optional(surface,'setScale:',scale);
   const decoded=optional(ui,'ss_imageFromImageSurface:',surface) ||
     optional(ui,'ss_cgImageBackedImageFromImageSurface:',surface);
   const points=optional(decoded,'size'),ratio=Number(optional(decoded,'scale'));
-  if (!Array.isArray(points) || points.map(n=>Math.round(n*ratio)).join()!==size.join()) return false;
+  if (!Array.isArray(points) || !(ratio>0)) return '無法讀回影像';
+  const actual=points.map(n=>Math.round(n*ratio));
+  if (actual.join()!==size.join()) return '讀回尺寸不符 '+actual.join('×');
   const k=Math.min(1,96/w,288/h),pw=Math.max(1,Math.round(w*k)),ph=Math.max(1,Math.round(h*k));
   const sample=bitmap=>drawBitmap({bitmap},[0,0,pw,ph],pw,ph,1,null,true);
   const source=sample(image),received=sample(decoded);
-  if (!source || !received || !source.length() || !optional(source,'isEqualToData:',received)) return false;
-  log('Snip · 長圖系統預覽尺寸與取樣相符 '+size.join('×'));
-  return true;
+  if (!source || !received || !source.length() || !received.length()) return '無法取樣';
+  if (!optional(source,'isEqualToData:',received)) return '取樣不符';
+  return null;
+}
+function previewEnvironment(presenter,image,isLong) {
+  const env=optional(presenter,'_environmentDescriptionFromImage:',image);
+  if (env && !optional(env,'imageSurface')) {
+    const surface=optional(image,'ss_imageSurfaceFromImage');
+    if (surface) optional(env,'setImageSurface:',surface);
+  }
+  if (!isLong) return optional(env,'imageSurface') ? env : null;
+  const size=image.size().map(n=>Math.round(n*image.scale()));
+  let issue;
+  try { issue=env ? checkLongSurface(env,image,size) : '無法建立預覽'; }
+  catch (_) { issue='取樣失敗'; }
+  log('Snip · 長圖系統預覽'+(issue || '尺寸與取樣相符')+' '+size.join('×'));
+  return issue ? null : env;
+}
+// A full-size surface can fail to round-trip on a tall stitch. Bound just
+// the editor copy to a size below the working 1179 x 5881 sample. This is
+// a retry budget, not a hard iOS limit. Never replace the saved bitmap.
+function scaledEditorImage(image) {
+  const scale=Number(image.scale()),[w,h]=image.size().map(n=>Math.round(n*scale));
+  const k=Math.min(5760/Math.max(w,h),Math.sqrt(6500000/(w*h)));
+  if (!(k>0 && k<1)) return null;
+  const width=Math.max(1,Math.round(w*k)),height=Math.max(1,Math.round(h*k));
+  const copy=drawBitmap({bitmap:image},[0,0,width,height],width,height,scale,null);
+  if (!copy || copy.size().map(n=>Math.round(n*copy.scale())).join()!==[width,height].join()) return null;
+  log('Snip · 長圖僅縮放原生編輯副本 '+w+'×'+h+' → '+width+'×'+height);
+  return copy;
 }
 function presentSavedImage(h) {
   const presenter=h.capturer, send='_sendEnvironmentDescription:withCompletion:';
   if (!presenter || typeof callback!=='function' || !presenter.respondsToSelector_(send)) return false;
-  const env=optional(presenter,'_environmentDescriptionFromImage:',h.image);
-  if (!env) return false;
-  if (!optional(env,'imageSurface')) {
-    const surface=optional(h.image,'ss_imageSurfaceFromImage');
-    if (!surface) return false;
-    optional(env,'setImageSurface:',surface);
-    if (!optional(env,'imageSurface')) return false;
+  let env=previewEnvironment(presenter,h.image,h.isLong);
+  if (!env && h.isLong) {
+    const copy=scaledEditorImage(h.image);
+    if (copy) {
+      env=previewEnvironment(presenter,copy,true);
+      if (env) h.editorImage=copy;
+    }
   }
-  if (h.isLong && !prepareLongPreview(env,h.image)) {
-    log('Snip · 長圖系統預覽無法驗證，保留原圖');
+  if (!env) {
+    if (h.isLong) log('Snip · 長圖系統預覽無法驗證，保留原圖');
     return false;
   }
   const options=cls('SSScreenCapturerPresentationOptions')?.alloc().init();
@@ -81,7 +110,7 @@ function presentSavedImage(h) {
   presenter.call(send,env,presentationCompletion);
   return true;
 }
-// Give iOS the *saved* pixels once, at save time. Its own preview and its
+// Send only one verified presentation, at save time. Its own preview and its
 // editor belong to the same presentation. A tap never starts a second one.
 function previewAfterSave(image,message,copyFailed,isLong=false) {
   if (!enabled || locked()) return;
@@ -110,8 +139,7 @@ function checkHandoff(s) {
     log('Snip · 系統預覽已顯示 '+(now()-h.start)+' ms');
     close();
   } else if (now()-h.start>=900) {
-    // Compatibility only. If no system window was ever visible, a local
-    // thumbnail can open Markup directly without another capture request.
+    // A local thumbnail must always keep the original, even after scaling.
     log('Snip · 系統無預覽視窗，改用本機縮圖');
     showSavedPreview(h.image,h.message,h.copyFailed,h.capturer,h.isLong);
   }

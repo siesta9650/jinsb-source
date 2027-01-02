@@ -11,8 +11,7 @@ header,nav,button{display:flex;align-items:center}
 header{height:35px;padding:0 7px 0 5px;gap:8px;white-space:nowrap;font-size:12px;font-weight:550}
 strong{border-radius:12px;background:#0c101a85;color:#94d8ff;padding:3px 8px;font-variant-numeric:tabular-nums;font-size:12px}
 output{flex:1;text-align:right;font-variant-numeric:tabular-nums}
-header.quiet{justify-content:center;padding:0}
-header.quiet output{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.warn output{color:#ffd291}
 nav{gap:5px}
 button{justify-content:center;gap:4px;border:none;height:46px;min-width:44px;padding:0 5px;border-radius:18px;color:inherit;background:#ffffff13;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 button:disabled{opacity:.38}
@@ -67,10 +66,7 @@ window.scrollState=(n,height,key,limit=false)=>{
   const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
   blocked=false;
   $('strong').textContent=initial?(en?'Start point':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
-  // Keep the result available to VoiceOver without repeating hints after Add.
-  const quiet=(n>1 && key==='ready') ||
-    (!initial && ['busy','same','overlap','ambiguous','retry','limit','denied'].includes(key));
-  $('header').classList.toggle('quiet',quiet);
+  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','finishFailed'].includes(key));
   $('output').textContent=words[key][+en];
   $('#undo').hidden=$('#done').hidden=initial;
   $('#region').hidden=$('#full').hidden=!initial||!direct;

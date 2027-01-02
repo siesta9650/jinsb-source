@@ -93,7 +93,8 @@ async function scrollFlow(browser,mode){
     assert(s.returns.at(-1).includes('comparePages('+(++id)+','));
     await deliver();
     base+=distance;
-    assert.equal(await page.locator('header').getAttribute('class'),'quiet');
+    assert.equal(await page.locator('output').textContent(),'往下捲半頁，停穩後點接圖');
+    assert((await page.locator('output').boundingBox()).width>100);
     assert.match(await page.locator('strong').textContent(),new RegExp((2556+base-initial)+' px$'));
   }
   await page.locator('#done').tap();
@@ -158,14 +159,12 @@ async function scrollFlow(browser,mode){
             [...document.querySelectorAll('button:not([hidden])')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);
         },key);
         assert(fits,lang+' layout '+key);
-        const quiet=['busy','ready','same','overlap','ambiguous','denied','limit','retry'].includes(key);
-        assert.equal(await page.locator('header').evaluate(el=>el.classList.contains('quiet')),quiet);
-        if(quiet){
-          const n=await page.locator('strong').boundingBox();
-          assert(Math.abs(n.x+n.width/2-width/2)<=2);
-          assert((await page.locator('output').boundingBox()).width<=1);
-          assert.match(await page.locator('strong').textContent(),/^10 .*14526 px$/);
-        }
+        const warning=['same','overlap','ambiguous','denied','limit','retry','finishFailed'].includes(key);
+        const output=page.locator('output');
+        assert((await output.boundingBox()).width>100);
+        assert.equal(await output.evaluate(el=>getComputedStyle(el).color),warning?'rgb(255, 210, 145)':'rgb(255, 255, 255)');
+        if(key==='overlap')assert.equal(await output.textContent(),lang==='en'?'Scroll back a little':'重疊太少，往回捲一些');
+        if(!['position','starting'].includes(key))assert.match(await page.locator('strong').textContent(),/^10 .*14526 px$/);
       }
       await page.evaluate(()=>window.scrollState(0,0,'position'));
       assert(await page.locator('#undo').isHidden()&&await page.locator('#done').isHidden());

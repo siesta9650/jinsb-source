@@ -50,13 +50,16 @@ function start(options={},install){
       const app=classes.UIApplication.sharedApplication();
       app._accessibilityFrontMostApplication=()=>objc({bundleIdentifier:()=>s.app});
       classes.UIApplication.sharedApplication=()=>app;
+      s.previewSizes=[];
       ui.ss_imageFromImageSurface_=surface=>{
         assert.equal(surface,s.env.imageSurface());
-        if(options.surface==='missing')return null;
         const img=s.env.image, pixels=img.data;
-        const rows=options.surface==='blank'?pixels.rows.map(()=>0):pixels.rows;
+        s.previewSizes.push([pixels.width,pixels.height]);
+        const fault=pixels.height<=options.surfaceLimit?null:options.surface;
+        if(fault==='missing')return null;
+        const rows=fault==='blank'?pixels.rows.map(()=>0):pixels.rows;
         return ui.imageWithCGImage_scale_orientation_({...pixels,rows,
-          height:options.surface==='short'?height:pixels.height},img.scale(),0);
+          height:fault==='short'?height:pixels.height},img.scale(),0);
       };
       install?.(s,classes,objc);
     },...options});
@@ -281,6 +284,64 @@ for(const [action,steps] of [
   assert.equal(s.captures,steps.length+2);assert.equal(s.reads,0);
   assert.equal(s.photos.length,1);assert.equal(s.sounds.length,1);
 }
+// Replay all three stitches from the device log. Simulate different
+// readback failures above a test threshold and verify the entire frame.
+const five=[1485,1670,1671,1312],nine=[1757,1780,66,983,1397,1273,1356,1228];
+for(const [steps,h,surface,action] of [
+  [[1500,1825],5881,'blank','both'],
+  [five,8694,'blank','both'],
+  [five,8694,'short','save'],
+  [nine,12396,'missing','both'],
+  [nine,12396,'blank','save']
+]){
+  const s=start({surface,surfaceLimit:8192,photoResult:'pending',captureMode:'長截圖 / Scroll'});
+  s.first();for(const step of steps)s.add(step);
+  s.command('done',350);
+  assert.equal(s.displayed.data.height,h);
+  s.action(action+':0,0,'+width+','+h);
+  assert.equal(s.previewSizes.length,0);
+  s.photoDone();s.photoDone();s.tick(1200);
+  assert(s.systemVisible&&!s.thumbnail&&!s.markupImage,s.log.join('\n'));
+  const output=s.photos[0],editor=s.sent.image;
+  assert.equal(s.photos.length,1);assert.equal(s.edits.length,1);assert.equal(s.sounds.length,1);
+  assert.equal(s.writes.length,Number(action==='both'));if(s.writes.length)assert.equal(s.writes[0],output);
+  assert.equal(s.captures,steps.length+1);assert.equal(s.reads,0);
+  assert(s.skipSound&&!s.autosave);assert.equal(s.mode,s.preheated);
+  assert.equal(output.data.width,width);assert.equal(output.data.height,h);
+  assert.equal(editor.scale(),output.scale());assert.equal(s.imageScale,editor.scale());
+  if(h===5881){
+    assert.equal(editor,output);assert.deepEqual(s.previewSizes,[[width,h]]);
+  }else{
+    const w=Math.round(width*5760/h);
+    assert.deepEqual(s.previewSizes,[[width,h],[w,5760]]);
+    assert.deepEqual(s.pixelSize,[w,5760]);
+    assert.equal(editor.data.width,w);assert.equal(editor.data.height,5760);
+    assert.equal(editor.data.rows[0],'header');assert.equal(editor.data.rows.at(-1),'footer');
+    assert(editor.data.rows.every((v,y)=>v===output.data.rows[Math.floor((y+.5)*h/5760)]));
+    assert(s.log.some(line=>line.includes({blank:'取樣不符',missing:'無法讀回影像',short:'讀回尺寸不符'}[surface])));
+  }
+}
+for(const windowDelay of [null,1300,120]){
+  const valid=windowDelay!==120;
+  const s=start({surface:'blank',surfaceLimit:valid?8192:0,windowDelay});
+  s.first();for(const step of five)s.add(step);
+  s.command('done',350);
+  s.action('save:25,200,1100,8200');s.tick(1000);
+  assert.equal(s.previewSizes.length,2);assert(s.thumbnail && !s.systemVisible);
+  assert.equal(s.edits.length,Number(valid));assert.equal(s.photos.length,1);
+  assert.equal(s.photos[0].data.rows[0],200);assert.equal(s.photos[0].data.rows.at(-1),8399);
+  if(valid)assert.equal(s.sent.image.data.rows[0],200);
+  if(windowDelay===1300){
+    s.tick(500);assert(s.systemVisible && !s.visible);
+  }else{
+    s.buttons.at(-1).tap();s.tick(400);
+    assert.equal(s.displayed,s.photos[0]);assert.equal(s.displayed.data.height,8200);
+    s.action('cancel');
+  }
+  assert.equal(s.edits.length,Number(valid));assert.equal(s.photos.length,1);
+  assert.equal(s.sounds.length,1);assert.equal(s.captures,6);
+}
+console.log('PASS 5881/8694/12396px native editor copies, full-size saved pixels, one handoff, rejected and late previews');
 for(const options of [{surface:'blank'},{surface:'short'},{surface:'missing'},
                       {presentation:'noSurface'},{windowDelay:null},{presentation:'service'}]){
   const s=start({...options,nativeMarkup:'nav'});
