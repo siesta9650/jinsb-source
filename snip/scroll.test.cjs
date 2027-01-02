@@ -53,8 +53,9 @@ function samplePages(){
 // Pass the packaged plugin's actual WK calls to the toolbar and relay its
 // document titles back. Supply the test page at the simulated app's offset
 // instead of the native mock's placeholder PNGs.
-async function automaticFlow(browser,follow){
-  const s=follow?start():drive('direct','AXPoint');
+async function scrollFlow(browser,mode){
+  const manual=mode==='manual'||mode==='unavailable',follow=mode==='follow';
+  const s=manual?start({},s=>s.app=null):follow?start():drive();
   const page=await browser.newPage({viewport:{width:356,height:96},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(4000);
   await page.setContent(s.html);
@@ -79,11 +80,17 @@ async function automaticFlow(browser,follow){
   assert(await page.locator('#done').isHidden());
   assert.equal(await page.locator('#auto').textContent(),'自動開始');
   s.offset=initial;s.tick(3100);assert.equal(s.captures,1);
-  await page.locator('#auto').tap();
-  s.title=await page.title();s.tick(320);await deliver();
+  await page.locator(mode==='manual'?'#add':'#auto').tap();
+  s.title=await page.title();s.tick(450);await deliver();
   assert.equal(s.captures,2);assert(await page.locator('#done').isVisible());
-  for(const distance of (follow?[920,809]:[920,809,0])){
-    if(follow){
+  assert(s.visible);
+  if(manual)assert(await page.locator('#add').isEnabled());
+  if(mode==='unavailable')assert.match(await page.locator('output').textContent(),/手動/);
+  for(const distance of (follow||manual?[920,809]:[920,809,0])){
+    if(manual){
+      s.offset+=distance;
+      await page.locator('#add').tap();s.title=await page.title();s.tick(260);
+    }else if(follow){
       s.offset+=distance;
       for(let n=0;n<2;n++){
         until(s,'observeScroll('+(++id)+',');await deliver();
@@ -100,14 +107,13 @@ async function automaticFlow(browser,follow){
   assert(s.displayed.data.rows.every((value,y)=>value===(y<172?'header':y>=4285-150?'footer':initial+y)));
   assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
   await page.close();
-  console.log('PASS Pick start → Auto → '+(follow?'follow':'scroll')+' → real PNG joins → Done, every output row');
+  console.log('PASS Pick start → '+mode+' → real PNG joins → Done, every output row');
 }
 
 (async()=>{
   const browser=useWebKit?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   try{
-    await automaticFlow(browser,false);
-    await automaticFlow(browser,true);
+    for(const mode of ['manual','unavailable','scroll','follow'])await scrollFlow(browser,mode);
     for(const [width,lang] of [[296,'en'],[356,'zh-Hant']]){
       const page=await browser.newPage({viewport:{width,height:96},hasTouch:true,isMobile:true});
       page.setDefaultTimeout(4500);
@@ -116,10 +122,10 @@ async function automaticFlow(browser,follow){
       await page.setContent(build.scrollHTML().replace('lang="zh-Hant"','lang="'+lang+'"'));
       assert.match(await page.title(),/Scroll:1:ready/);
       for(const key of ['position','starting','busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish',
-                        'identify','moving','follow','stopped','idle','end','manual']){
+                        'moving','follow','stopped','idle','end','manual']){
         const fits=await page.evaluate(key=>{
           const initial=['position','starting'].includes(key);
-          scrollState(initial?0:10,initial?0:14526,key,key==='limit',['identify','moving','follow'].includes(key));
+          scrollState(initial?0:10,initial?0:14526,key,key==='limit',['moving','follow'].includes(key));
           const header=document.querySelector('header');
           return header.scrollWidth<=header.clientWidth+1&&document.body.scrollWidth<=innerWidth&&
             [...document.querySelectorAll('button:not([hidden])')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);

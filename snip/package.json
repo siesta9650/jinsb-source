@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "author": "ting",
   "section": "Utilities",
   "description": "框選、全螢幕或長截圖。支援自動接圖，在相容 App 可自動捲動。可標註、打馬賽克、辨識文字、儲存、複製或分享。\nCapture a region, the full screen, or a scrolling page. Stitch automatically and auto-scroll in supported apps. Annotate, pixelate, extract text, save, copy, or share.",
@@ -23,6 +23,6 @@
     { "kind": "switch", "key": "saveSound", "title": "截圖音效 / Screenshot sound", "default": true },
     { "kind": "note", "key": "save", "title": "Snip 成功存入「照片」才播放音效。單獨複製、分享及 OCR 不播放。原生截圖設定不變。\nSnip plays a sound only after saving to Photos. Copy, Share, and OCR are silent. iOS screenshot settings stay unchanged." },
     { "kind": "note", "key": "how", "title": "截圖鍵模式取代原生截圖。三按模式保留原生截圖，解鎖後接手側邊鍵快速鍵。引導使用模式中仍可三按退出。\nScreenshot replaces the iOS capture action. Triple-click keeps it and takes over the side button shortcut while unlocked. You can still triple-click to exit Guided Access." },
-    { "kind": "note", "key": "markup", "title": "儲存後的預覽依照 iOS 設定。長截圖可先捲到起點，點「自動開始」或「手動開始」才拍第一張。若提示手動捲動，每次往下捲半頁後停一下，會自動接圖。點「完成」預覽後再儲存。\nSaved previews follow iOS settings. For scrolling screenshots, choose your starting point and tap Auto start or Manual to take the first shot. If prompted, scroll half a screen and pause for each automatic join. Tap Done to review before saving." }
+    { "kind": "note", "key": "markup", "title": "儲存後的預覽依照 iOS 設定。長截圖先選起點，再點「自動開始」或「手動開始」拍第一張。若顯示「手動模式」，每次往下捲半頁，停穩後點「接圖」。點「完成」預覽後再儲存。\nSaved previews follow iOS settings. Choose a starting point and tap Auto start or Manual to take the first shot. In manual mode, scroll down half a screen, pause, then tap Add. Tap Done to review before saving." }
   ]
 }

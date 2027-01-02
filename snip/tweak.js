@@ -63,7 +63,6 @@ __TEXT_INPUT__
     s.handoff=null;
     if (s.roll) {
       cancelAuto(s.roll);
-      optional(s.roll.monitor,'invalidate');
       s.roll.pending=null;
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;

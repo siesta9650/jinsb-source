@@ -50,7 +50,7 @@ function start(options={},install){
   assert(s.windowFrame[2]<=356 && s.windowFrame[3]===96);
   assert(s.gesture('HomeGesture'));
   let seq=0,id=0;
-  s.command=(op,ms=op==='auto'?300:100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
+  s.command=(op,ms=op==='auto'?450:100)=>{s.title='Scroll:'+(++seq)+':'+op;s.tick(ms)};
   s.command('ready');
   assert.match(s.returns.at(-1),/scrollState\(0,0,"position"/);
   s.first=()=>{
@@ -170,44 +170,18 @@ function drive(kind='direct',source='system') {
       }
     });
     if(kind==='no-stop')delete view.pauseAutoscrolling;
-    if(kind==='list'){
-      app.scrollViewsForAutoScroll=()=>[view];
-      classes.AXElement=objc({applicationAtCoordinate_:()=>app});
-    }else if(kind==='wrapper'){
+    if(kind==='wrapper'){
       const raw=objc({});
       classes.AXUIElement=objc({scrollAncestorAtCoordinate_:()=>raw});
       classes.AXElement=objc({elementWithUIElement_:el=>el===raw?view:null});
-    }else classes.AXUIElement=objc({scrollAncestorAtCoordinate_:point=>{s.point=point;return view}});
+    }else classes.AXUIElement=objc({scrollAncestorAtCoordinate_:point=>{
+      s.point=point;s.targetRequestedWhileVisible=s.visible;return view;
+    }});
     const spring=classes.UIApplication.sharedApplication();
-    if(source==='system')return;
-    // The older SpringBoard selector can return nothing, the overlay's host,
-    // or an object using a different property for its app identifier.
-    spring._accessibilityFrontMostApplication=()=>null;
     if(source==='bundleId')spring._accessibilityFrontMostApplication=()=>app;
-    if(source==='AXPoint'){
-      spring._accessibilityFrontMostApplication=()=>objc({bundleIdentifier:()=>'com.apple.springboard'});
-      classes.AXElement=objc({applicationAtCoordinate_:()=>app});
-    }
-    if(source==='AXCurrent'){
-      classes.AXUIElement=null;
-      app.scrollViewsForAutoScroll=()=>[view];
-      const root=objc({currentApplication:()=>app});
-      classes.AXElement=objc({systemWideElement:()=>root,applicationAtCoordinate_:()=>null,
-        elementAtCoordinate_withVisualPadding_:()=>objc({scrollViewsForAutoScroll:()=>[view]})});
-    }
-    if(source==='DisplayLayout'){
-      const element=objc({bundleIdentifier:()=>s.app,frame:()=>[0,0,393,852],isUIApplicationElement:()=>true});
-      const toolbar=objc({isSpringBoardElement:()=>true,bundleIdentifier:()=>'com.apple.springboard'});
-      const layout=objc({elements:()=>[toolbar,element]});
-      const monitor=objc({currentLayout:()=>layout,invalidate:()=>s.invalidated++});
-      s.invalidated=0;s.monitorCount=0;
-      classes.FBSDisplayLayoutMonitorConfiguration=objc({configurationForDefaultMainDisplayMonitor:()=>({})});
-      classes.FBSDisplayLayoutMonitor=objc({monitorWithConfiguration_:()=>{s.monitorCount++;return monitor}});
-    }
     if(source==='late'){
-      const ax=classes.AXUIElement;
-      classes.AXUIElement=null;
-      s.exposeApp=()=>{classes.AXUIElement=ax};
+      spring._accessibilityFrontMostApplication=()=>null;
+      s.exposeApp=()=>{spring._accessibilityFrontMostApplication=()=>app};
     }
   });
 }
@@ -215,33 +189,76 @@ function until(s,part,ms=3900) {
   for(let i=0;i<ms&&!s.returns.at(-1)?.includes(part);i+=50)s.tick(50);
   assert(s.returns.at(-1)?.includes(part),part+' missing: '+s.returns.slice(-3)+' '+s.log.slice(-3));
 }
-for(const source of ['bundleId','DisplayLayout','AXPoint','AXView','AXCurrent','late']){
+// With no identifiable owner both start buttons used to enter a synchronous
+// chain of layout/AX calls while the toolbar was hidden. No such calls should
+// occur, even while the user is scrolling or using manual Add afterwards.
+for(const op of ['add','auto'])for(const owner of [null,'com.apple.springboard','missing']){
+  const calls=[];
+  const s=start({},(s,classes,objc)=>{
+    const spring=classes.UIApplication.sharedApplication();
+    s.lookups=0;
+    if(owner==='missing')delete spring._accessibilityFrontMostApplication;
+    else spring._accessibilityFrontMostApplication=()=>{
+      s.lookups++;s.lookupVisible=s.visible;
+      return owner?objc({bundleIdentifier:()=>owner}):null;
+    };
+    for(const name of ['FBSDisplayLayoutMonitorConfiguration','FBSDisplayLayoutMonitor',
+                      'AXElement','AXUIElement']){
+      Object.defineProperty(classes,name,{get(){calls.push(name);return null}});
+    }
+  });
+  s.offset=413;
+  s.command(op,75);assert(!s.visible);
+  s.tick(140);assert(s.visible,op);
+  assert.match(s.returns.at(-1),/1,2556,"manual"/);
+  s.tick(32000);
+  assert.equal(s.captures,2);assert(s.visible);
+  s.add(914);s.add(802);
+  s.command('done',350);
+  assert.equal(s.displayed.data.height,4272);
+  assert.equal(s.displayed.data.rows[380],413+380);
+  assert.deepEqual(calls,[]);
+  if(owner!=='missing'){assert.equal(s.lookups,1);assert(s.lookupVisible)}
+  assert.equal(s.photos.length+s.writes.length,0);
+}
+for(const failure of ['lost','throw']){
+  const s=start({},(s,classes,objc)=>{
+    const factory=classes.SSScreenSnapshotter,original=factory.snapshotterForScreen_;
+    factory.snapshotterForScreen_=screen=>s.badFrame?objc({takeScreenshot:()=>{throw Error()}}):original(screen);
+  });
+  s.command('add',60);
+  assert(!s.visible);
+  const delayed=s.timers.find(it=>it.at>s.t&&it.at<s.t+150&&!it.repeat);
+  if(failure==='lost')delayed.at=Infinity;
+  else s.badFrame=true;
+  s.tick(1050);assert(s.visible);assert.match(s.returns.at(-1),/0,0,"retry"/);
+  s.badFrame=false;s.first();
+  if(failure==='lost')delayed.cb();
+  assert(s.visible);assert.equal(s.captures,2);
+}
+for(const source of ['bundleId','late']){
   const s=drive('direct',source);
-  s.offset=540;
   if(source==='late'){
     s.command('auto');s.tick(1050);
     assert.match(s.returns.at(-1),/"manual",false,false/);
+    assert.equal(s.pulses.length,0);
     s.exposeApp();
   }
   s.command('auto');assert(s.moving,source+' '+s.log.slice(-4));
-  assert(s.log.some(v=>v.includes('自動接圖前景確認 '+({bundleId:'SpringBoard',late:'AXView'}[source]||source))));
-  assert(!s.log.join('').includes(s.app));
+  assert(s.targetRequestedWhileVisible);assert(!s.log.join('').includes(s.app));
   assert.equal(s.captures,2);
   s.app='another.app';s.tick(2600);
   assert.equal(s.stops.length,1);assert(!s.visible);assert.equal(s.captures,2);
-  if(source==='DisplayLayout'){assert.equal(s.invalidated,1);assert.equal(s.monitorCount,1)}
 }
-console.log('PASS missing foreground, SpringBoard overlay, layout/AX owner, retry after initial failure and app changes');
-for(const stop of [true,false]){
-  const s=drive('direct','late');
-  s.command('auto');
-  assert.match(s.returns.at(-1),/"identify",false,true/);
-  if(stop)s.command('stop');
-  s.exposeApp();s.tick(370);
-  assert.equal(s.captures,2);assert.equal(s.pulses.length,stop?0:1);
-  s.command('cancel');
+{
+  const s=drive();
+  s.command('auto',220);assert(s.visible);
+  s.command('stop');s.tick(3000);
+  assert.equal(s.pulses.length,0);assert.equal(s.captures,2);
+  assert.equal(s.targetRequestedWhileVisible,undefined);
 }
-for(const kind of ['direct','wrapper','list']){
+console.log('PASS both starts without owner, no repeated probes, visible controls, timeout recovery, late owner and app changes');
+for(const kind of ['direct','wrapper']){
   const s=drive(kind);s.command('auto');
   assert(s.moving,kind);
   if(kind==='direct')assert.deepEqual(Array.from(s.point),[393*.5,852*.42]);

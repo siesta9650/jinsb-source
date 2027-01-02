@@ -25,6 +25,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #auto[aria-pressed=true] svg{display:none}
 #auto[aria-pressed=true]::before{content:"";width:11px;height:11px;background:currentColor;border-radius:3px}
 .running output{color:#c2e9ff}
+.manual #add{background:#097aff;box-shadow:inset 0 1px #ffffff4d}
+.manual #auto{background:#ffffff13;box-shadow:none}
 #done{flex:1;background:#ffffff27}
 @media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}#add svg,#auto svg{display:none}nav{gap:4px}}
 .position #add,.position #auto{flex:1;gap:6px}
@@ -46,14 +48,13 @@ const $=s=>document.querySelector(s);
 const words={
   position:['捲到想開始的位置','Scroll to your starting point'],
   starting:['正在擷取第一張…','Capturing first shot…'],
-  identify:['正在確認前景 App…','Checking active app…'],
   ready:['點自動，或往下捲再接圖','Tap Auto or scroll and Add'],
   moving:['自動捲動中…','Auto-scrolling…'],
   follow:['請往下捲，停穩後自動接圖','Scroll, then pause to join'],
   stopped:['已停止，可接圖或完成','Stopped. Add or finish'],
   end:['畫面沒動，已停止','No change. Stopped'],
   idle:['已暫停，可再點自動','Paused. Tap Auto'],
-  manual:['無法辨識 App，請手動接圖','App unknown. Use Add'],
+  manual:['手動模式，捲動後點「接圖」','Manual. Scroll and tap Add'],
   busy:['正在比對重疊處…','Matching…'],
   same:['畫面沒動，再往下捲','No change. Scroll further'],
   overlap:['重疊太少，往回捲一些','Scroll back a little'],
@@ -79,6 +80,7 @@ window.scrollState=(n,height,key,limit=false,auto=false)=>{
   $('#undo').hidden=$('#done').hidden=initial;
   $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','manual'].includes(key));
   $('main').classList.toggle('running',running);
+  $('main').classList.toggle('manual',key==='manual');
   $('#add span').textContent=initial?(en?'Manual':'手動開始'):(en?'Add':'接圖');
   $('#auto span').textContent=initial?(en?'Auto start':'自動開始'):running?(en?'Stop':'停止'):(en?'Auto':'自動');
   $('#auto').setAttribute('aria-pressed',String(running));

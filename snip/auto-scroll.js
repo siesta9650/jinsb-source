@@ -2,37 +2,22 @@
 // scroll action when available. Neither a touch stream nor a system-wide
 // accessibility setting is needed. Never adopt an existing auto-scroll.
 function autoTarget(r) {
-  const ax=loadScrollAX(),point=scrollPoint(r);
-  function usable(item) {
-    if (!item || !item.respondsToSelector_('autoscrollInDirection:') ||
-        !item.respondsToSelector_('pauseAutoscrolling') ||
-        optional(item,'isSystemApplication') || optional(item,'isAutoscrolling')) return false;
-    const owner=elementApp(item);
-    const scrollable=optional(item,'canScrollInAtLeastOneDirection');
-    return owner===r.app && (scrollable==null || !!scrollable);
-  }
+  // Only ask for a scrollable ancestor after the foreground has been
+  // identified independently. Never load a framework or walk the UI tree.
+  if (!r.app || r.app===springID) return null;
+  const point=[r.screenFrame[2]*.5,r.screenFrame[3]*.42];
   try {
-    const ancestor=scrollAncestor(ax,point);
-    if (usable(ancestor)) return ancestor;
-    const hit=optional(ax,'elementAtCoordinate:withVisualPadding:',point,false);
-    const app=optional(hit,'application')||optional(ax,'applicationAtCoordinate:',point);
-    for (const node of [hit,app]) {
-      const views=optional(node,'scrollViewsForAutoScroll');
-      for (let i=0;views && i<Math.min(views.length,12);i++) {
-        const view=views[i],rect=optional(view,'visibleFrame')||optional(view,'frame');
-        if (!rect) continue;
-        const [x,y,w,h]=rect;
-        if (point[0]>=x && point[0]<x+w && point[1]>=y && point[1]<y+h && usable(view)) return view;
-      }
-    }
-    let node=hit;
-    for (let i=0;node && i<5;i++) {
-      if (usable(node)) return node;
-      node=optional(node,'elementParent');
-    }
-    log('Snip · 捲動區域偵測 AX/上層/元件/應用 '+[ax,ancestor,hit,app].map(x=>Number(!!x)).join(''));
-  } catch (_) {}
-  return null;
+    const item=optional(cls('AXUIElement'),'scrollAncestorAtCoordinate:',point);
+    if (!item) return null;
+    const view=item.respondsToSelector_('autoscrollInDirection:')?item:
+      optional(cls('AXElement'),'elementWithUIElement:',item);
+    if (!view || !view.respondsToSelector_('autoscrollInDirection:') ||
+        !view.respondsToSelector_('pauseAutoscrolling') ||
+        optional(view,'isSystemApplication') || optional(view,'isAutoscrolling')) return null;
+    const owner=appID(optional(view,'application'))||appID(view);
+    const scrollable=optional(view,'canScrollInAtLeastOneDirection');
+    return owner===r.app && (scrollable==null || !!scrollable)?view:null;
+  } catch (_) { return null; }
 }
 function pausePulse(a) {
   if (!a?.target) return;
@@ -54,29 +39,20 @@ function stopAuto(s,key) {
   if (key) scrollState(s,key);
   return session===s && !!s.roll;
 }
-function startAuto(s) {
+function startAuto(s,first=false) {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
   if (!captureAllowed()) { scrollState(s,'denied');return; }
-  const t=now();
-  r.auto={started:t,progress:t,next:t,check:t,hold:650,phase:'identify',joined:0,follow:false};
-  identifyAuto(s);
-}
-function identifyAuto(s) {
-  const r=s.roll,a=r.auto;
-  // Display layout updates can arrive on a later main-loop turn. Wait briefly
-  // without moving or capturing anything else, and allow Stop throughout.
-  if (!r.app) r.app=scrollApp(r);
+  // The first shot already has a foreground result. Retry only on a new tap.
+  if (!first && !r.app) r.app=scrollApp();
   if (!r.app) {
-    if (now()-a.started>=800) {
-      log('Snip · 無法確認前景 App，僅手動接圖 · '+r.via);
-      stopAuto(s,'manual');return;
-    }
-    a.next=now()+200;
-    scrollState(s,'identify');return;
+    log('Snip · 無法確認前景，保留手動接圖');
+    scrollState(s,'manual');return;
   }
-  log('Snip · 自動接圖前景確認 '+r.via);
-  a.phase='go';
+  const t=now();
+  // Let the toolbar reappear before asking the app to move. Stop and Done
+  // remain available even if no compatible scroll view exists.
+  r.auto={started:t,progress:t,next:t+160,check:t+160,hold:650,phase:'go',joined:0,follow:false};
   scrollState(s,'moving');
 }
 function followScroll(s) {
@@ -133,8 +109,7 @@ function tickAuto(s) {
   }
   if (t-a.started>=45000 || t-a.progress>=12000) { stopAuto(s,'idle');return; }
   if (r.pending || t<a.next) return;
-  if (a.phase==='identify') identifyAuto(s);
-  else if (a.phase==='go') driveScroll(s,a);
+  if (a.phase==='go') driveScroll(s,a);
   else if (a.phase==='pulse') {
     pausePulse(a);
     a.phase='settle';a.next=now()+280;

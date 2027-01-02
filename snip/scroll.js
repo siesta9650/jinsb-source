@@ -42,7 +42,7 @@ function currentScroll(s) {
   if (session!==s || !s.roll) return false;
   if (!enabled || locked()) { close();return false; }
   if (s.roll.screenFrame.join()!==screen.bounds().join() ||
-      (s.roll.app && scrollApp(s.roll)!==s.roll.app)) {
+      (s.roll.app && scrollApp()!==s.roll.app)) {
     fail('畫面已變更，已取消長截圖');return false;
   }
   return true;
@@ -55,9 +55,10 @@ function scrollState(s,key) {
   const r=s.roll;
   const maxed=scrollLimit(r);
   if (key==='ready' && maxed) key='limit';
+  if (key==='ready' && !r.app) key='manual';
   if (!['busy','starting','finish'].includes(key)) r.pending=null;
   if (!r.pages.length && !r.pending) r.app=null;
-  if (r.auto && !['busy','identify','moving','follow'].includes(key)) cancelAuto(r);
+  if (r.auto && !['busy','moving','follow'].includes(key)) cancelAuto(r);
   r.web.evaluateJavaScript_completionHandler_('window.scrollState('+
     [r.pages.length,r.total,JSON.stringify(key),maxed,!!r.auto].join(',')+')',null);
 }
@@ -89,17 +90,31 @@ function nextPage(s,autoStart=false) {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
   const first=!r.pages.length;
+  const requested=now();
+  if (first) {
+    log('Snip · 長截圖開始 '+(autoStart?'自動':'手動'));
+    r.app=scrollApp();
+  }
   const id=first?0:++r.serial;
-  const pending=r.pending={id,deadline:now()+5500};
+  const pending=r.pending={id};
   scrollState(s,first?'starting':'busy');
+  const hiddenAt=now();
+  pending.deadline=hiddenAt+850;
   s.win.setHidden_(true);
   after(.14,()=>{
-    if (session!==s || s.roll?.pending!==pending || !currentScroll(s)) return;
+    if (session!==s || s.roll?.pending!==pending) return;
+    let image;
     try {
-      if (!captureAllowed()) { scrollState(s,'denied');return; }
-      // Determine the owner with both the editor and controls off screen.
-      if (first) r.app=scrollApp(r);
-      const image=snapshot();
+      // Only the clean capture belongs in the hidden interval. In particular,
+      // restore the controls before any scroll target search or PNG work.
+      try {
+        if (now()>pending.deadline) { scrollState(s,'retry');return; }
+        if (!currentScroll(s)) return;
+        if (!captureAllowed()) { scrollState(s,'denied');return; }
+        image=snapshot();
+      } finally {
+        if (session===s) s.win.setHidden_(false);
+      }
       if (!currentScroll(s)) return;
       const size=image.size().map(v=>Math.round(v*image.scale()));
       if (size[0]!==r.width || size[1]!==r.height) { scrollState(s,'retry');return; }
@@ -107,22 +122,22 @@ function nextPage(s,autoStart=false) {
         r.scale=image.scale();r.total=r.height;
         r.pages.push({image,delta:0,cut:0});
         r.pending=null;
-        log('Snip · 已擷取長截圖起點 '+size.join('×')+' · 前景 '+r.via);
-        if (autoStart) startAuto(s);
+        log('Snip · 已擷取長截圖起點 '+size.join('×')+' · 前景 '+Number(!!r.app)+
+          ' · 準備 '+(hiddenAt-requested)+' ms · 工具列恢復 '+(now()-hiddenAt)+' ms');
+        if (autoStart) startAuto(s,true);
         else scrollState(s,'ready');
         return;
       }
       const previous=r.pages[r.pages.length-1];
       const page={image};
       r.pending.page=page;
+      pending.deadline=now()+5500;
       const a=scrollProbe(previous,r.height),b=scrollProbe(page,r.height);
       r.web.evaluateJavaScript_completionHandler_('window.comparePages('+
         [id,r.height,JSON.stringify(a),JSON.stringify(b)].join(',')+')',null);
     } catch (_) {
       if (first && !r.pages.length) r.app=null;
       log('Snip · 接圖取樣失敗');scrollState(s,'retry');
-    } finally {
-      if (session===s) s.win.setHidden_(false);
     }
   });
 }
@@ -217,6 +232,7 @@ function checkScroll(s) {
   if (!r.ready && now()-r.started>6000) { fail('無法啟動長截圖');return; }
   if (r.pending && now()>r.pending.deadline) {
     s.win.setHidden_(false);
+    log('Snip · 長截圖逾時，已恢復工具列');
     optional(r.web,'evaluateJavaScript:completionHandler:','window.clearJob()',null);
     scrollState(s,'retry');
   }
