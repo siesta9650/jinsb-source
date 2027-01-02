@@ -2,10 +2,12 @@
 // a compact floating button. A visible overlay contaminates the source rows
 // at the same screen position on each page, before alignment or encoding.
 const assert=require('node:assert/strict');
+const simulate=require('./test.cjs');
 const {start}=require('./scroll-host.test.cjs');
 const direct={captureMode:'長截圖 / Scroll'};
 const pref=require('./build.cjs')().prefs.find(p=>p.key==='scrollOverlays');
 assert.equal(pref.kind,'choice');
+assert.equal(pref.title,'隱藏懸浮插件 / Hide floating overlays');
 assert.deepEqual(pref.options,['不隱藏 / Always show','不隱藏第一張 / Show on first only','全部隱藏 / Always hide']);
 const [show,firstOnly,hide]=pref.options;
 assert.equal(pref.default,firstOnly);
@@ -71,14 +73,17 @@ function restored(s){
 for(const initial of [true,false])for(const scrollOverlays of [undefined,'unknown',show,firstOnly,hide]){
   const s=start({...(initial?direct:{}),scrollOverlays},overlays);
   const keepFirst=scrollOverlays!==hide,keepRest=scrollOverlays===show;
-  s.tick(1200);assert.equal(s.scans,0);
+  const prior=Number(!initial&&!keepFirst);
+  s.tick(1200);assert.equal(s.scans,prior);
   s.first();restored(s);assert.equal(s.shots.at(-1),keepFirst?3:0);
-  assert.deepEqual(s.pull.changes,keepFirst?[]:[0,.85]);assert.deepEqual(s.hud.changes,keepFirst?[]:[0,.61]);
+  const shots=prior+Number(!keepFirst);
+  assert.deepEqual(s.pull.changes,Array(shots).fill([0,.85]).flat());
+  assert.deepEqual(s.hud.changes,Array(shots).fill([0,.61]).flat());
   s.useScene=true;s.recreate();s.add(815);restored(s);
   s.useScene=false;s.add(720);restored(s);
-  assert.deepEqual(s.shots,[...(initial?[]:[3]),keepFirst?3:0,keepRest?3:0,keepRest?3:0]);
+  assert.deepEqual(s.shots,[...(initial?[]:[keepFirst?3:0]),keepFirst?3:0,keepRest?3:0,keepRest?3:0]);
   assert(s.triggerStates.every(v=>!v));
-  assert.equal(s.scans,Number(!keepFirst)+2*Number(!keepRest));
+  assert.equal(s.scans,shots+2*Number(!keepRest));
   assert.deepEqual(s.pull.changes,keepRest?[]:[0,.85,0,.85]);
   s.command('done',350);
   const h=2556+815+720;
@@ -100,11 +105,60 @@ for(const initial of [true,false])for(const scrollOverlays of [undefined,'unknow
   s.failShot=false;s.first();s.add(815);s.command('undo');s.offset=0;s.add(720);
   assert.deepEqual(s.shots,[3,0,0]);restored(s);
 }
-for(const command of ['full','region']){
-  const s=start({...direct,scrollOverlays:hide},overlays);s.command(command,300);
-  assert.deepEqual(s.shots,[3]);assert.equal(s.scans,0);restored(s);
-  assert.equal(s.displayed.data.rows[800],'floating button');
+function single(options={}){
+  return simulate({renderer:'ok',scrollOverlays:hide,...options,setup(s,classes,objc){
+    const app=classes.UIApplication.sharedApplication();
+    classes.UIApplication.sharedApplication=()=>app;
+    s.app='test.app';app._accessibilityFrontMostApplication=()=>s.app;
+    s.permitted=true;
+    classes.SSScreenCaptureAbilityCheck.abilityCheck=()=>objc({isAbleToTakeScreenshots:()=>s.permitted});
+    overlays(s,classes,objc);
+  }});
 }
+for(const command of ['full','region'])for(const scrollOverlays of [undefined,show,firstOnly,hide]){
+  const hidden=scrollOverlays===hide;
+  const s=start({...direct,scrollOverlays},overlays);s.command(command,300);
+  assert.deepEqual(s.shots,[hidden?0:3]);assert.equal(s.scans,Number(hidden));restored(s);
+  assert.equal(s.displayed.data.rows[800],hidden?800:'floating button');
+  const full=command==='full';
+  for(const trigger of [undefined,'三按側鍵 / Triple-click']){
+    const captureMode=full?'全螢幕 / Full screen':'區域 / Region';
+    const a=single({trigger,scrollOverlays,captureMode});
+    const press=trigger?a.triple:a.press;
+    press();press();
+    assert.equal(a.captures,hidden?0:1);
+    a.tick(400);restored(a);
+    assert.equal(a.scans,Number(hidden));assert.deepEqual(a.shots,[hidden?0:3]);
+    assert(a.html.includes('data-full="'+(full?'yes':'no')+'"'));
+    a.action(full?'both:0,0,1179,2556':'both:50,100,900,1100');
+    assert.equal(a.captures,1);assert.equal(a.photos.length,1);assert.equal(a.writes.length,1);
+    assert.equal(a.photos[0].data.height,full?2556:1100);
+  }
+}
+for(const event of ['lock','disable','app','rotation','denied','lost','failure','reappeared']){
+  const s=single();s.press();
+  assert(s.pluginWindows.every(w=>w.opacity===0));
+  const delayed=s.timers.find(it=>!it.repeat&&it.at<100);
+  if(event==='lock')s.lockComplete();
+  if(event==='disable')s.enable(false);
+  if(event==='app')s.app='changed';
+  if(event==='rotation')s.screen=[0,0,852,393];
+  if(event==='denied')s.permitted=false;
+  if(event==='lost')delayed.at=Infinity;
+  if(event==='failure')s.failShot=true;
+  if(event==='reappeared')s.pull.opacity=.85;
+  s.tick(1000);restored(s);assert.equal(s.captures,0);
+  assert.equal(s.photos.length+s.writes.length,0);
+  if(event==='lost'){
+    s.press();delayed.cb();assert.equal(s.pull.opacity,0);s.tick(400);
+    restored(s);assert.deepEqual(s.shots,[0]);
+  }
+}
+{
+  const s=single();s.pluginWindows.forEach(w=>w.hidden=true);s.press();
+  assert.equal(s.captures,1,'do not defer a capture without visible overlays');
+}
+console.log('PASS region/full via both triggers and Scroll menu, delayed shot cleanup, no second exposure');
 for(const event of ['cancel','lock','switch','turn','disable','denied','lost','failure']){
   const s=start(direct,overlays);s.first();s.command('add',60);
   assert(s.pluginWindows.every(w=>w.opacity===0));

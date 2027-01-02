@@ -1,4 +1,4 @@
-// The toolbar is always excluded. The overlay preference applies only to stitched pages.
+// The toolbar is always excluded. Use the same overlay rules for direct single shots.
 // Each press of Start or Add requests one capture.
 const scrollHTML=__SCROLL_HTML__;
 const scrollBytes=32*1024*1024;
@@ -88,75 +88,6 @@ function scrollProbe(page,height) {
   if (!probe) throw Error();
   return page.probe=probe;
 }
-// PullOver uses a screen-sized pass-through window even when only its edge
-// handle is visible. Confirm the name or the handle inside its slider. Other
-// system windows also use this class and must remain visible.
-function isPullOver(win,level) {
-  if (level!==1999) return false;
-  if (optional(win,'debugName')==='PullOver') return true;
-  const views=optional(win,'subviews');
-  return Array.isArray(views) && views.some(view=>{
-    const children=optional(view,'subviews');
-    return Array.isArray(children) && children.some(v=>optional(v,'accessibilityLabel')==='PullOver');
-  });
-}
-function scrollOverlay(win,s,plain,pass) {
-  if (!win || win===s.win || optional(win,'isEqual:',s.win)) return false;
-  const plainWindow=optional(win,'isMemberOfClass:',plain);
-  if (!plainWindow && !(pass && optional(win,'isKindOfClass:',pass))) return false;
-  const level=Number(optional(win,'windowLevel'));
-  if (!(level>=1000) || optional(win,'isHidden') || optional(win,'isKeyWindow')) return false;
-  const display=optional(win,'screen') || optional(optional(win,'windowScene'),'screen');
-  if (!optional(display,'isEqual:',screen)) return false;
-  if (!plainWindow) return isPullOver(win,level);
-
-  // Limit generic matches to clear, raised UIWindows with a plain or absent
-  // controller and either a compact frame or disabled interaction (NetHUD).
-  const controller=optional(win,'rootViewController');
-  if (controller && (!optional(controller,'isMemberOfClass:',cls('UIViewController')) ||
-      optional(controller,'presentedViewController'))) return false;
-  const color=optional(win,'backgroundColor');
-  if (color && !optional(color,'isEqual:',clear())) return false;
-  const interactive=optional(win,'isUserInteractionEnabled');
-  if (interactive!=null && !interactive) return true;
-  const frame=optional(win,'frame'),[,,w,h]=s.roll.screenFrame;
-  return Array.isArray(frame) && frame[2]>0 && frame[3]>0 && frame[2]*frame[3]<w*h*.45;
-}
-function suppressScrollOverlays(s,pending) {
-  const plain=cls('UIWindow'),pass=cls('SBFTouchPassThroughWindow');
-  const visible=optional(plain,'allWindowsIncludingInternalWindows:onlyVisibleWindows:',true,true);
-  const app=cls('UIApplication').sharedApplication();
-  const embedded=optional(optional(app,'windowSceneManager'),'embeddedDisplayWindowScene');
-  const local=optional(embedded,'windows') || optional(optional(s.win,'windowScene'),'windows');
-  const windows=new Set([...(Array.isArray(visible)?visible:[]),...(Array.isArray(local)?local:[])]);
-  const saved=pending.overlays=[];
-  for (const win of windows) {
-    if (!scrollOverlay(win,s,plain,pass)) continue;
-    const alpha=optional(win,'alpha');
-    if (!(alpha>0 && alpha<=1)) continue;
-    // Leave isHidden untouched. HUDs can automatically unhide themselves,
-    // and a plugin may legitimately hide its own window during the capture.
-    saved.push({win,alpha});
-    win.setAlpha_(0);
-  }
-  if (saved.length) log('Snip · 長截圖暫隱懸浮視窗 '+saved.length);
-}
-function restoreScrollOverlays(pending) {
-  if (!pending?.overlays) return;
-  const saved=pending.overlays;
-  pending.overlays=null;
-  for (const {win,alpha} of saved) {
-    if (optional(win,'alpha')===0) optional(win,'setAlpha:',alpha);
-  }
-}
-function hideScrollOverlays(first) {
-  switch (pref('scrollOverlays')) {
-    case '不隱藏 / Always show': return false;
-    case '全部隱藏 / Always hide': return true;
-    // Existing installs may not yet have a stored preference.
-    default: return !first;
-  }
-}
 function nextPage(s,mode='add') {
   const r=s.roll;
   if (scrollLimit(r)) { scrollState(s,'limit');return; }
@@ -169,10 +100,10 @@ function nextPage(s,mode='add') {
   const id=first?0:++r.serial;
   const pending=r.pending={id};
   scrollState(s,first?'starting':'busy');
-  if (mode==='add' && hideScrollOverlays(first)) {
-    try { suppressScrollOverlays(s,pending); }
+  if (shouldHideOverlays(first)) {
+    try { suppressOverlays(pending,s.win); }
     catch (_) {
-      restoreScrollOverlays(pending);
+      restoreOverlays(pending);
       log('Snip · 長截圖暫隱懸浮視窗失敗');
       scrollState(s,'retry');return;
     }
@@ -192,12 +123,12 @@ function nextPage(s,mode='add') {
         if (!captureAllowed()) { scrollState(s,'denied');return; }
         // A plugin that has just refreshed can undo the fade. Keep the
         // previous pages and let the user retry instead of baking it in.
-        if (pending.overlays?.some(({win})=>optional(win,'alpha')>0 && !optional(win,'isHidden'))) {
+        if (overlayReappeared(pending)) {
           scrollState(s,'retry');return;
         }
         image=snapshot();
       } finally {
-        restoreScrollOverlays(pending);
+        restoreOverlays(pending);
         if (session===s) s.win.setHidden_(false);
       }
       if (!currentScroll(s)) return;
@@ -319,7 +250,7 @@ function checkScroll(s) {
   if (r.screenFrame.join()!==screen.bounds().join()) { fail('畫面已變更，已取消長截圖');return; }
   if (!r.ready && now()-r.started>6000) { fail('無法啟動長截圖');return; }
   if (r.pending && now()>r.pending.deadline) {
-    restoreScrollOverlays(r.pending);
+    restoreOverlays(r.pending);
     s.win.setHidden_(false);
     log('Snip · 長截圖逾時，已恢復工具列');
     optional(r.web,'evaluateJavaScript:completionHandler:','window.clearJob()',null);

@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.6.8",
+   "version": "0.6.9",
    "author": "ting",
    "section": "Utilities",
    "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share.",
-   "file": "packages/com.ting.snip-0.6.8.json",
-   "sha256": "f3f0d956676ccb38caf434bd2aeabf2decb85bff6eb349393782fe9ad7c9bc99",
+   "file": "packages/com.ting.snip-0.6.9.json",
+   "sha256": "4bad55cdca075f4e7d197273d9bceea1ea499aa54bffc68f0a6e844807f940a2",
    "icon": "icons/com.ting.snip.png"
   }
  ]

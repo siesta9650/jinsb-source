@@ -8,6 +8,7 @@
   const now = () => Date.now();
   let reducedMotion = false;
   let enabled = false, session = null, poll = null, opening = false;
+  let pendingShot = null;
   // Existing installs can retain the exact choice string from 0.4.2.
   const tripleMode = () => ['連按三下側邊鍵','三按側鍵 / Triple-click'].includes(pref('trigger'));
   // Only a known style identifier is inserted into the editor HTML.
@@ -36,6 +37,7 @@ __PHOTOS__
 __PREVIEW__
 __NATIVE_EDIT__
 __SCROLL_APP__
+__OVERLAYS__
 __SCROLL__
 __INK__
 __TEXT_INPUT__
@@ -62,6 +64,7 @@ __TRANSLATION__
     } catch (_) {}
   }
   function close() {
+    clearPendingShot();
     const s = session;
     session = null;
     if (poll) { poll(); poll = null; }
@@ -70,7 +73,7 @@ __TRANSLATION__
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
-      restoreScrollOverlays(s.roll.pending);
+      restoreOverlays(s.roll.pending);
       s.roll.pending=null;
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;
@@ -617,9 +620,30 @@ __TRANSLATION__
     // Later edits and full-screen actions reuse only this frozen bitmap.
     return render(readSnapshot(),{live:true,action:'freeze'}).image;
   }
+  function clearPendingShot() {
+    const pending=pendingShot;
+    pendingShot=null;
+    restoreOverlays(pending);
+  }
+  // Only wait for the compositor when a visible overlay actually changed.
+  // The job identity also guards late timers after lock, disable or timeout.
+  function finishSingleShot(job) {
+    if (pendingShot!==job) return;
+    try {
+      let frozen;
+      try {
+        if (!enabled || locked() || now()>job.deadline ||
+            screen.bounds().join()!==job.frame || scrollApp()!==job.app) return;
+        if (!captureAllowed()) { fail('系統不允許截圖');return; }
+        if (overlayReappeared(job)) throw Error('懸浮視窗重新顯示');
+        frozen=snapshot();
+      } finally { clearPendingShot(); }
+      if (enabled && !locked()) edit(frozen,false,job.full);
+    } catch (_) { fail('無法取得畫面，未儲存截圖'); }
+  }
   function openEditor() {
     if (!enabled || locked()) return false;
-    if (opening || (session && (session.web || session.share || session.markup || session.roll))) return true;
+    if (opening || pendingShot || (session && (session.web || session.share || session.markup || session.roll))) return true;
     opening = true;
     try {
       close();
@@ -629,8 +653,20 @@ __TRANSLATION__
         startScroll();
         return !!session?.roll;
       }
+      const full=mode==='全螢幕 / Full screen';
+      if (shouldHideOverlays(true)) {
+        const job=pendingShot={full,frame:screen.bounds().join(),app:scrollApp()};
+        suppressOverlays(job);
+        if (job.overlays.length) {
+          job.deadline=now()+850;
+          after(.85,()=>{if (pendingShot===job) clearPendingShot()});
+          after(.06,()=>finishSingleShot(job));
+          return true;
+        }
+        clearPendingShot();
+      }
       const frozen = snapshot();
-      if (enabled && !locked()) edit(frozen,false,mode==='全螢幕 / Full screen');
+      if (enabled && !locked()) edit(frozen,false,full);
       return !!(session && session.web);
     } catch (e) {
       log('Snip · 定格失敗 ' + String(e.message || '').slice(0,70));

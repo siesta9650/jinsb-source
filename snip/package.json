@@ -1,7 +1,7 @@
 {
   "id": "com.ting.snip",
   "name": "Screen Snip",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "author": "ting",
   "section": "Utilities",
   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share.",
@@ -30,7 +30,7 @@
     {
       "kind": "choice",
       "key": "scrollOverlays",
-      "title": "長截圖懸浮插件 / Scroll overlays",
+      "title": "隱藏懸浮插件 / Hide floating overlays",
       "default": "不隱藏第一張 / Show on first only",
       "options": ["不隱藏 / Always show", "不隱藏第一張 / Show on first only", "全部隱藏 / Always hide"]
     },
