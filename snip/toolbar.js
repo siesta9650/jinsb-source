@@ -91,7 +91,7 @@ function makeBars(s) {
         group.items.push(item);
       }
     }
-    for (const bar of panels) s.root.view().addSubview_(bar.panel);
+    for (const bar of panels) s.stage.addSubview_(bar.panel);
     return {panels};
   } catch (_) {
     for (const bar of panels) optional(bar.panel,'removeFromSuperview');
@@ -147,7 +147,7 @@ function updateBars(s, values) {
         const compact=top && id!=='cancel' && w<(english?317:284);
         const wrap=id==='both' && width<(english?67:54);
         if (id==='both') {
-          label.setText_(wrap?(english?'Save +\nCopy':'儲存\n並複製'):tr('儲存並複製'));
+          label.setText_(wrap?(english?'Save +\nCopy':language==='zh-Hans'?'存储\n并拷贝':'儲存\n並複製'):tr('儲存並複製'));
           optional(label,'setNumberOfLines:',wrap?2:1);
         }
         if (glyph) glyph.setHidden_(compact);

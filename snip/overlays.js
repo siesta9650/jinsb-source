@@ -37,7 +37,7 @@ function suppressOverlays(pending,own=null) {
   const visible=optional(plain,'allWindowsIncludingInternalWindows:onlyVisibleWindows:',true,true);
   const app=cls('UIApplication').sharedApplication();
   const embedded=optional(optional(app,'windowSceneManager'),'embeddedDisplayWindowScene');
-  const local=optional(embedded,'windows') || optional(optional(own,'windowScene'),'windows') || optional(app,'windows');
+  const local=optional(activeScene(),'windows') || optional(embedded,'windows') || optional(optional(own,'windowScene'),'windows') || optional(app,'windows');
   const windows=new Set([...(Array.isArray(visible)?visible:[]),...(Array.isArray(local)?local:[])]);
   const saved=pending.overlays=[];
   for (const win of windows) {
@@ -66,8 +66,8 @@ function overlayReappeared(pending) {
 // Each ordinary screenshot is a first frame, including a switch from Scroll.
 function shouldHideOverlays(first) {
   switch (pref('scrollOverlays')) {
-    case '不隱藏 / Always show': return false;
-    case '全部隱藏 / Always hide': return true;
+    case 'Show in every shot': case '不隱藏 / Always show': return false;
+    case 'Hide in every shot': case '全部隱藏 / Always hide': return true;
     // Existing installs may not yet have a stored preference.
     default: return !first;
   }

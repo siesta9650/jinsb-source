@@ -50,7 +50,8 @@ function applyText(s,t) {
 function presentTextController(s,t) {
   // The controller and both controls belong to Snip. Do not present into a
   // different app or alter the system keyboard or its windows.
-  if (!EditorController || !cls('UIButton')) return;
+  // A sheet would not turn with the upright window. Use the inline field then.
+  if (!EditorController || !cls('UIButton') || s.turn>1) return;
   try {
     const vc=cls('UIViewController').alloc().init();
     vc.setModalPresentationStyle_(5); // UIModalPresentationOverFullScreen
@@ -136,7 +137,7 @@ function showTextField(s,id,frame,value) {
   s.win.setWindowLevel_(0);
   optional(s.win,'makeKeyAndVisible');
   presentTextController(s,t);
-  t.view=(t.controller||s.root).view();
+  t.view=t.controller?t.controller.view():s.stage;
   t.guide=optional(t.view,'keyboardLayoutGuide');
   optional(t.guide,'setFollowsUndockedKeyboard:',true);
   field.setBackgroundColor_(black());
