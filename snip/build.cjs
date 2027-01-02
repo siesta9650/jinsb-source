@@ -32,6 +32,7 @@ function compile() {
     .replace('__NATIVE_EDIT__', () => read('native-edit.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_APP__', () => read('scroll-app.js').trim().replace(/^/gm,'  '))
     .replace('__OVERLAYS__', () => read('overlays.js').trim().replace(/^/gm,'  '))
+    .replace('__CAMERA_CONTROL__', () => read('camera-control.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL__', () => read('scroll.js').trim().replace(/^/gm,'  '))
     .replace('__SCROLL_HTML__', () => JSON.stringify(scroll))
     .replace('__TOOLBAR__', () => read('toolbar.js').trim().replace(/^/gm,'  '))

@@ -121,13 +121,13 @@ for(const command of ['full','region'])for(const scrollOverlays of [undefined,sh
   assert.deepEqual(s.shots,[hidden?0:3]);assert.equal(s.scans,Number(hidden));restored(s);
   assert.equal(s.displayed.data.rows[800],hidden?800:'floating button');
   const full=command==='full';
-  for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button']){
+  for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button','相機控制 / Camera Control']){
     const captureMode=full?'全螢幕 / Full screen':'區域 / Region';
-    const a=single({trigger,scrollOverlays,captureMode});
-    const press=trigger==='動作按鈕 / Action Button'?a.hold:trigger?a.triple:a.press;
+    const a=single({trigger,scrollOverlays,captureMode,model:'iPhone17,3'});
+    const press={'相機控制 / Camera Control':a.clickCamera,'動作按鈕 / Action Button':a.hold,'三按側鍵 / Triple-click':a.triple}[trigger]||a.press;
     press();press();
     assert.equal(a.captures,hidden?0:1);
-    a.tick(400);restored(a);
+    a.tick(400);restored(a);assert.equal(a.nativeCamera.length,0);
     assert.equal(a.scans,Number(hidden));assert.deepEqual(a.shots,[hidden?0:3]);
     assert(a.html.includes('data-full="'+(full?'yes':'no')+'"'));
     a.action(full?'both:0,0,1179,2556':'both:50,100,900,1100');

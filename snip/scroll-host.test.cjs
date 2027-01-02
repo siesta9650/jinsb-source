@@ -19,7 +19,7 @@ function layer(rows,y=0){
 }
 function start(options={},install){
   let host;
-  const s=simulate({renderer:'ok',material:'glass',presentation:'direct',
+  const s=simulate({renderer:'ok',material:'glass',presentation:'direct',model:'iPhone17,3',
     preview:target=>'png'+target.size.join('x'),
     onDraw:([x,y,w,h],size,out,src)=>{
       if(src?.rows && !x && !y && h===size[1] && w===size[0] && h<src.rows.length){
@@ -64,7 +64,8 @@ function start(options={},install){
       install?.(s,classes,objc);
     },...options});
   const direct=options.captureMode==='長截圖 / Scroll';
-  if(options.trigger){if(options.trigger==='動作按鈕 / Action Button')s.hold();else s.triple();s.tick(400)}else s.begin();
+  const activate={'動作按鈕 / Action Button':s.hold,'相機控制 / Camera Control':s.clickCamera,'三按側鍵 / Triple-click':s.triple};
+  (activate[options.trigger]||s.press)();s.tick(400);
   if(!direct)s.action('long');
   assert.match(s.html,/function scrollMatch/);
   assert.equal(s.captures,direct?0:1);assert(s.visible);
@@ -89,11 +90,11 @@ function start(options={},install){
   return s;
 }
 if(require.main!==module){module.exports={start};return}
-for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button']){
+for(const trigger of [undefined,'三按側鍵 / Triple-click','動作按鈕 / Action Button','相機控制 / Camera Control']){
   for(const mode of ['cancel','region','full','start']){
     const s=start({trigger,captureMode:'長截圖 / Scroll'});
     s.offset=237;s.tick(5000);
-    assert.equal(s.captures,0);assert(s.html.includes('data-direct="yes"'));
+    assert.equal(s.captures,0);assert.equal(s.nativeCamera.length,0);assert(s.html.includes('data-direct="yes"'));
     if(mode==='start'){
       s.first();s.add(914);s.command('done',350);
       assert.equal(s.captures,2);assert.equal(s.displayed.data.height,3470);

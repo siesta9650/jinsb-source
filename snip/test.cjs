@@ -16,6 +16,10 @@ assert.deepEqual([...new Set(urls)].sort(),[
 ]);
 assert.equal(pkg.script.match(/fetch\(/g).length,1);
 const noop=()=>{};
+const camera='相機控制 / Camera Control';
+const cameraDown='_handleButtonDownAtTimestamp:isAccessibilityEvent:';
+const cameraUp='_handleButtonUpAtTimestamp:forDownTimestamp:isAccessibilityEvent:';
+const cameraGesture='_captureButtonGestureRecognizerAction:';
 function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=true,guided=false,available=true,backing='ci',missingSpace=false,ratio=1,
                    ignoreCrop=false,snapshotKind='wrapper',rotate=false,renderer='absent',
                    allowed=true,profileAllowed=true,vision=true,lines=['第一行','Line two'],
@@ -23,7 +27,7 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
                    photoResult='success',copyFailed=false,classesAvailable=true,decodeInk,preview,failOverlay=false,
                    textInput=false,language,locale='zh-Hant-TW',saveSound,systemSound='normal',editor=true,
                    captureMode,scrollOverlays,frameStyle,askTranslateTarget,deeplKey='',translateEngine='Google Translate',translateTarget='繁體中文',googleCloudKey='',boxes,
-                   presentation='service',nativeMarkup=null,windowDelay=120,setup}={}){
+                   presentation='service',nativeMarkup=null,windowDelay=120,cameraPath='click',setup}={}){
   const s={trigger,guided,systemTriples:0,systemHolds:0,t:0,hook:{},log:[],reads:0,writes:[],shares:[],locked:false,
     photos:[],panels:[],buttons:[],permissions:[],animations:[],sounds:[],edits:[],language,saveSound,
     seq:1,captures:0,stock:0,conversions:0,triggerStates:[],timers:[],screen:[0,0,393,852],frames:[],returns:[],presented:null,
@@ -153,6 +157,8 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
     setRecognitionLanguages_:langs=>s.langs=Array.from(langs),
     results:()=>s.lines.map((line,i)=>objc({boundingBox:()=>s.boxes?s.boxes[i]:[.1,.85-i*.08,.5,.06],
       topCandidates_:n=>n===1?[{string:()=>line}]:[]}))});
+  const captureButton=objc({isEqual_:o=>o===captureButton,_isSOSActive:()=>!!s.sos});
+  s.cameraControl=cameraPath==='absent'?null:captureButton;
   const classes={
     NSLocale:objc({preferredLanguages:()=>[locale]}),
     SSScreenCapturer:systemSound==='missing'?null:objc({playScreenshotSound:()=>{
@@ -169,6 +175,10 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
     SBLockHardwareButtonActions:{instancesRespondToSelector_:key=>three==='action'&&key==='performTriplePressActions'},
     SBLockHardwareButton:{instancesRespondToSelector_:key=>three==='gesture'&&key==='triplePress:'},
     SBActionHardwareButton:{instancesRespondToSelector_:key=>actionAvailable&&key==='performActionsForButtonLongPress:'},
+    SBCaptureHardwareButton:objc({instancesRespondToSelector_:key=>
+      cameraPath==='gesture'?key===cameraGesture:cameraPath==='partial'?key===cameraUp:
+        cameraPath!=='missing'&&[cameraDown,cameraUp].includes(key)}),
+    SBCaptureHardwareButtonFullPressRecognizer:{},
     AXBackBoardServer:objc({server:()=>objc({isGuidedAccessActive:()=>s.guided})}),
     SSScreenCaptureAbilityCheck:objc({abilityCheck:()=>objc({isAbleToTakeScreenshots:()=>allowed})}),
     MCProfileConnection:objc({sharedConnection:()=>objc({isScreenShotAllowed:()=>profileAllowed})}),
@@ -223,6 +233,7 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
       alloc:()=>({initWithImage_:()=>backing==='ui'?source:null})}),
     CIContext:objc({contextWithOptions_:()=>context,defaultRGBColorSpace:()=>missingSpace?null:1}),
     UIApplication:{sharedApplication:()=>objc({connectedScenes:()=>({allObjects:()=>[scene]}),
+      captureHardwareButton:()=>s.cameraControl,
       valueForKey_:key=>{ assert.equal(key,'screenCapturer'); return s.capturer }})},
     SBLockScreenManager:{respondsToSelector_:()=>true,
       sharedInstance:()=>({respondsToSelector_:()=>true,isUILocked:()=>s.locked})},
@@ -389,6 +400,17 @@ function simulate({trigger,three='action',model='iPhone16,1',actionAvailable=tru
     const hold=s.hook['performActionsForButtonLongPress:'];
     return hold?hold(objc({_isSOSActive:()=>!!s.sos}),orig,{}):orig();
   };
+  s.nativeCamera=[];
+  const fireCamera=(selector,owner,...args)=>{
+    const orig=()=>{s.nativeCamera.push(selector);return 34};
+    return s.hook[selector]?s.hook[selector](owner,orig,...args):orig();
+  };
+  let stamp=0;
+  s.cameraDown=(ax=false)=>fireCamera(cameraDown,captureButton,++stamp,ax);
+  s.cameraUp=(ax=false,owner=captureButton,delta=0)=>fireCamera(cameraUp,owner,stamp+.5,stamp+delta,ax);
+  s.cameraGesture=(state,full=true,owner=captureButton)=>fireCamera(cameraGesture,owner,
+    objc({state:()=>state,isKindOfClass_:c=>full&&c===classes.SBCaptureHardwareButtonFullPressRecognizer}));
+  s.clickCamera=()=>{if(cameraPath==='gesture')s.cameraGesture(3);else {s.cameraDown();s.cameraUp()}};
   s.triple=(state=3)=>{
     const orig=()=>{s.systemTriples++;return 43};
     const actions=objc({_isSOSActive:()=>!!s.sos});
@@ -524,14 +546,14 @@ assert.deepEqual(pkg.prefs.filter(p=>p.kind!=='note').map(p=>p.key),['language',
 const captureMode=pkg.prefs.find(p=>p.key==='captureMode');
 assert.deepEqual(captureMode.options,['區域 / Region','全螢幕 / Full screen','長截圖 / Scroll']);
 assert.equal(captureMode.default,captureMode.options[0]);
-for(const via of [undefined,trigger,action]){
-  const s=simulate({trigger:via});
+for(const via of [undefined,trigger,action,camera]){
+  const s=simulate({trigger:via,model:'iPhone17,3'});
   for(const mode of [undefined,'obsolete',...captureMode.options]){
     s.captureMode=mode;s.change();
     const count=s.captures;
-    if(via===action)s.hold();else if(via)s.triple();else s.press();
+    if(via===camera)s.clickCamera();else if(via===action)s.hold();else if(via)s.triple();else s.press();
     s.tick(400);
-    assert(s.visible);assert.equal(s.systemHolds+s.systemTriples+s.stock,0);
+    assert(s.visible);assert.equal(s.nativeCamera.length+s.systemHolds+s.systemTriples+s.stock,0);
     if(mode===captureMode.options[2]){
       assert(s.html.includes('data-direct="yes"'));assert.equal(s.captures,count);
       s.title='Scroll:1:cancel';s.tick(120);
@@ -543,10 +565,10 @@ for(const via of [undefined,trigger,action]){
     assert(!s.visible);noExport(s);
   }
 }
-console.log('PASS three triggers, live default mode changes, zero initial scroll captures');
+console.log('PASS four triggers, live default mode changes, zero initial scroll captures');
 assert.equal(pkg.prefs.find(p=>p.key==='translateEngine').default,'Google Translate');
 assert.equal(pkg.prefs.find(p=>p.key==='googleCloudKey').default,'');
-assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['截圖鍵 / Screenshot',trigger,action]);
+assert.deepEqual(pkg.prefs.find(p=>p.key==='trigger').options,['截圖鍵 / Screenshot',trigger,action,camera]);
 assert.equal(pkg.prefs.find(p=>p.key==='trigger').default,'截圖鍵 / Screenshot');
 for(const model of ['iPhone16,1','iPhone16,2','iPhone17,3','']){
   const s=simulate({model});

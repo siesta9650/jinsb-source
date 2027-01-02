@@ -50,12 +50,12 @@
   {
    "id": "com.ting.snip",
    "name": "Screen Snip",
-   "version": "0.6.10",
+   "version": "0.6.11",
    "author": "ting",
    "section": "Utilities",
-   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。動作按鈕觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Action Button support is experimental and untested on hardware.",
-   "file": "packages/com.ting.snip-0.6.10.json",
-   "sha256": "0fd874f716e54d08944d9c28dff0f176ef6dbbb496e42867d9274a155939070d",
+   "description": "框選、全螢幕或手動拼接長截圖。支援 Google 與 DeepL 譯文覆蓋、標註、馬賽克、OCR、儲存、複製與分享。僅於 iPhone 15（iOS 27.0.1）測試。相機控制觸發尚未實機驗證。\nCapture a region, the full screen, or a scrolling page. Overlay Google or DeepL translations, annotate, pixelate, extract text, save, copy, or share. Tested only on iPhone 15 running iOS 27.0.1. Camera Control support is experimental and untested on hardware.",
+   "file": "packages/com.ting.snip-0.6.11.json",
+   "sha256": "01ceaac7638c6c5b420181b5782385bcfe6f21d809b76a56e493f5265cdfd2bf",
    "icon": "icons/com.ting.snip.png"
   }
  ]

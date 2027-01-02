@@ -12,6 +12,7 @@
   // Existing installs can retain the exact choice string from 0.4.2.
   function triggerMode() {
     const value=pref('trigger');
+    if (value==='相機控制 / Camera Control') return 'camera';
     if (value==='動作按鈕 / Action Button') return 'action';
     if (value==='連按三下側邊鍵' || value==='三按側鍵 / Triple-click') return 'triple';
     return 'screenshot';
@@ -720,6 +721,7 @@ __TRANSLATION__
     log('Snip · 已接手動作按鈕長按');
   }
 
+__CAMERA_CONTROL__
   // Only match navigation gestures on the main display's system gesture
   // view while the editor is visible. Never disable a recognizer globally.
   function allowGesture(view, orig, recognizer) {
@@ -764,7 +766,9 @@ __TRANSLATION__
   const noActionButton=phone?Number(phone[1])<16:/^(iPad|iPod)/.test(model);
   const actionButton=available && !noActionButton &&
     listen('SBActionHardwareButton','performActionsForButtonLongPress:',actionHeld);
-  const ready = screenshot || !!triple || actionButton;
+  const noCameraControl=noActionButton || (phone && Number(phone[1])<17);
+  const cameraRoute=available && !noCameraControl && installCameraControl();
+  const ready = screenshot || !!triple || actionButton || !!cameraRoute;
   const edges = ['UISystemGestureView','_UISystemGestureWindow'].map(name =>
     ready && listen(name,'gestureRecognizerShouldBegin:',allowGesture));
   const shots = ['SSScreenSnapshotter','SSMainScreenSnapshotter','SSSnapshotter',
@@ -786,10 +790,13 @@ __TRANSLATION__
     const [name,supported]={
       screenshot:['取代原生截圖',screenshot],
       triple:['連按三下側邊鍵',triple],
-      action:['長按動作按鈕',actionButton]
+      action:['長按動作按鈕',actionButton],
+      camera:['相機控制',mode==='camera' && cameraRoute && captureButton()]
     }[mode];
-    const reason=mode==='action' && noActionButton?'此機型沒有動作按鈕，請改選其他觸發方式':'系統未提供對應事件';
-    log('Snip · 觸發方式 '+name+(supported?'':' · '+reason));
+    const reason=mode==='action' && noActionButton?'此機型沒有動作按鈕，請改選其他觸發方式':
+      mode==='camera'?'無法使用相機控制，請改選其他觸發方式':'系統未提供對應事件';
+    const detail=mode==='camera' && supported?' · '+cameraRoute:'';
+    log('Snip · 觸發方式 '+name+(supported?detail:' · '+reason));
   }
   onPrefs(reportMode);
   function enable(on) {
