@@ -130,7 +130,7 @@ function paintTranslation(ctx,o){
     for(const [name,code] of Object.entries(data.targets))select.add(new Option(tr(name),code));
     select.value=(data.ask&&lastTarget)||data.target;
     remove.hidden=!markup.hasTranslation();
-    report(job.apple?'由 jinsb-Duo 在本機翻譯，文字不會離開裝置。':job.deepl?'只將辨識文字和上下文傳給 DeepL，使用你的金鑰，可能計費。':
+    report(job.both?'先由 jinsb-Duo 在本機翻譯，翻不了的文字才傳給 Google。圖片留在裝置上。':job.apple?'由 jinsb-Duo 在本機翻譯，文字不會離開裝置。':job.deepl?'只將辨識文字和上下文傳給 DeepL，使用你的金鑰，可能計費。':
       job.cloud?'只傳辨識文字給 Google Cloud，使用你的金鑰，可能計費。':'只將辨識出的文字傳給 Google。圖片留在裝置上。');
     document.documentElement.classList.add('translating');
     select.closest('label').hidden=!data.ask;
@@ -212,13 +212,13 @@ function paintTranslation(ctx,o){
       throw Error('mismatch');
     return output.map(t=>t.trim().replace(/\s+/g,' '));
   }
-  window.runGoogle=async({id,key})=>{
+  window.runGoogle=async({id,key,groups:rest,known})=>{
     const data=job;
-    if(!data||data.deepl||data.apple||data.id!==id||data.request||data.cloud!==!!key||!apply.disabled)return;
+    if(!data||data.deepl||(data.apple&&!(data.both&&rest))||data.id!==id||data.request||data.cloud!==!!key||!apply.disabled)return;
     const controller=data.request=new AbortController();
     const timer=setTimeout(()=>controller.abort(),40000);
     try {
-      const groups=data.groups,translated=[];
+      const groups=rest||data.groups,translated=known||[];
       for(let i=0;i<groups.length;i++){
         if(data!==job||controller.signal.aborted)throw Error();
         if(groups.length>1)report(tr('正在翻譯…')+' '+(i+1)+' / '+groups.length);

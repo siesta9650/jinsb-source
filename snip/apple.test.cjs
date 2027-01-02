@@ -7,7 +7,8 @@ function begin(opts={},lang='zh-CN',answer){
   const files=new Map(),posts={},asked=[];let removed=0;
   const setup=(s,classes,objc)=>{
     const json=v=>({length:()=>v.length,text:v,writeToFile_atomically_:path=>{if(opts.readOnly)return false;files.set(path,v);return true}});
-    classes.NSJSONSerialization={dataWithJSONObject_options_error_:o=>json(JSON.stringify(o)),JSONObjectWithData_options_error_:d=>JSON.parse(d.text)};
+    classes.NSString={alloc:()=>({initWithData_encoding_:(d,n)=>{assert.equal(n,4);return d.text}})};
+    bytes=json;
     classes.NSFileManager={defaultManager:()=>objc({createDirectoryAtPath_withIntermediateDirectories_attributes_error_:()=>true,
       isWritableFileAtPath_:()=>true,removeItemAtPath_error_:p=>{removed++;return files.delete(p)}})};
     classes.NSData.dataWithContentsOfFile_=p=>files.has(p)?json(files.get(p)):null;
@@ -18,10 +19,13 @@ function begin(opts={},lang='zh-CN',answer){
     if(answer===undefined)return;
     posts['com.beinglida.translate.taken']();reply(answer(ask));
   }};
-  let lock;const reply=a=>{if(!a)return;files.set(folder+'answer.json',JSON.stringify(a));posts['com.beinglida.translate.done']()};
+  let lock,bytes;
+  if(!opts.noTools)engine.__jinsb={tools:{keep:v=>({p:v}),mo:(p,sel,n)=>{assert.equal(sel,'dataUsingEncoding:');assert.equal(n,4n);return {p}},nativeAt:p=>p,wrap:p=>bytes(p)}};
+  const reply=a=>{if(!a)return;files.set(folder+'answer.json',JSON.stringify(a));posts['com.beinglida.translate.done']()};
   const s=simulate({translateEngine:'Apple',lines,boxes,renderer:'ok',material:'glass',setup,engine,...opts});
   s.begin();s.action('translate:0,0,1179,2556');s.action('google:1:ready');
-  assert.match(s.html,/connect-src 'none';/,'the page cannot reach the network');
+  if(opts.translateEngine)assert.match(s.html,/connect-src https:\/\/translate\.googleapis\.com/);
+  else assert.match(s.html,/connect-src 'none';/,'the page cannot reach the network');
   s.action('google:1:start:'+lang);return Object.assign(s,{asked,reply,files,lock:()=>lock()});
 }
 const result=s=>{const call=s.returns.filter(v=>v.startsWith('window.finishDeepL(')).at(-1);return call&&JSON.parse(call.slice(call.indexOf('(')+1,-1))};
@@ -41,8 +45,17 @@ for(const [lang,code] of [['zh-TW','zh-Hant'],['en','en'],['ja','ja']])assert.eq
   const s=begin();assert(!result(s));s.tick(3000);assert.match(result(s).error,/jinsb-Duo/);
   s.reply({id:s.asked[0].id,out:['a b','c d'],missing:[]});assert.equal(result(s).values,null);
   s.action('google:1:ready');s.action('google:1:start:en');assert.equal(s.asked.length,2);assert.notEqual(s.asked[0].id,s.asked[1].id);
-  assert.match(result(begin({readOnly:true})).error,/jinsb-Duo/);
+  assert.match(result(begin({readOnly:true})).error,/無法傳送/);assert.match(result(begin({noTools:true})).error,/Stay without jinsb/);
   const old=begin({},'en',ask=>({id:ask.id-1,out:['a b','c d'],missing:[]}));assert(!result(old));old.tick(25000);assert.match(result(old).error,/逾時/);
+}
+const google=s=>{const call=s.returns.filter(v=>v.startsWith('window.runGoogle(')).at(-1);return call&&JSON.parse(call.slice(call.indexOf('(')+1,-1))};
+{ // Apple, then Google: nothing goes out when Apple does it all, else only the rest.
+  const both={translateEngine:'Apple, then Google'};
+  const all=begin(both,'zh-CN',ask=>({id:ask.id,out:['那一夜，光会到达。','相同 一样'],missing:[]}));assert(!google(all));assert.equal(result(all).error,null);
+  const some=google(begin(both,'zh-CN',ask=>({id:ask.id,out:[null,'相同 一样'],missing:['ja']})));assert.deepEqual(some.groups,[[[3,0]]]);assert.deepEqual([some.known[1],some.known[2],some.key],['相同','一样','']);
+  const none=begin(both);assert(!google(none));none.tick(3000);assert.deepEqual(google(none).groups,[[[3,0],[1,2]]]);assert.deepEqual(google(none).known,[]);
+  assert(google(begin({...both,noTools:true})));assert(google(begin({...both,readOnly:true})));
+  const only=begin({});only.tick(3000);assert(!google(only),'Apple alone never falls back');
 }
 for(const event of ['lock','disable','close']){
   const s=begin({},'en',()=>null);
@@ -64,6 +77,7 @@ for(const [locale,code] of [['zh-Hans-US','zh-CN'],['zh-Hant-HK','zh-TW'],['en-U
 }
 // The real page, from the tap on Translate to the painted result.
 (async()=>{
+  let browser2;
   const {chromium}=require('playwright');
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   try{for(const ask of [true,false])for(const [width,height] of [[466,678],[669,951],[951,669]]){
@@ -83,6 +97,15 @@ for(const [locale,code] of [['zh-Hans-US','zh-CN'],['zh-Hant-HK','zh-TW'],['en-U
     await page.evaluate(()=>window.finishDeepL({id:1,values:['光会到达','相同','一样','那一夜',null],error:null}));
     assert(await page.locator('#googlePanel').isHidden());assert.match(await page.title(),/:google:1:close$/);assert.deepEqual(errors,[]);await page.close();
   }}finally{await browser.close()}
+  { // The rest goes to Google from the page, and only the rest.
+    const s=simulate({translateEngine:'Apple, then Google',lines,boxes,renderer:'ok',material:'glass'});s.begin();const page=await (browser2=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined})).newPage();
+    let sent=null;await page.route('https://translate.googleapis.com/**',r=>{sent=new URLSearchParams(r.request().postData()).get('q');r.fulfill({json:[sent.split('\n').map((t,i,a)=>['译'+t+(i<a.length-1?'\n':''),t+(i<a.length-1?'\n':'')])],headers:{'access-control-allow-origin':'*'}})});
+    await page.setContent(s.html);await page.evaluate(()=>{window.tool('full');window.tool('translate')});
+    await page.evaluate('window.offerGoogle('+JSON.stringify({id:1,rows:lines.map((text,i)=>({text,box:boxes[i]})),rect:[0,0,1179,2556],swatch:null,targets:{'简体中文':'zh-CN'},target:'zh-CN',cloud:false,deepl:false,apple:true,both:true,ask:false,groups:[[[3,0],[1,2]]]})+')');
+    await page.evaluate(()=>window.runGoogle({id:1,key:''}));assert.equal(sent,null);
+    await page.evaluate(()=>window.runGoogle({id:1,key:'',groups:[[[3,0]]],known:[null,'相同','一样',null,null]}));
+    assert.equal(sent,lines[3]+'\n'+lines[0]);assert(await page.locator('#googlePanel').isHidden());await browser2.close();
+  }
   console.log('PASS Apple page');
 })().catch(e=>{console.error(e);process.exitCode=1});
 console.log('PASS Apple translation: paragraphs, lines, missing languages, missing app, cancel');

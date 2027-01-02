@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const simulate=require('./test.cjs');
 const pkg=require('./build.cjs')();
 const engines=pkg.prefs.find(p=>p.key==='translateEngine');
-assert.deepEqual(engines.options,['Google Translate','Apple','Google Cloud','DeepL']);
+assert.deepEqual(engines.options,['Google Translate','Apple, then Google','Apple','Google Cloud','DeepL']);
 assert.equal(pkg.prefs.find(p=>p.key==='askTranslateTarget').default,true);
 assert.equal(pkg.prefs.find(p=>p.key==='deeplKey').default,'');
 assert.equal(engines.default,'Google Translate');

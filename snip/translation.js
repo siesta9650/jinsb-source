@@ -11,7 +11,7 @@ function targetLanguage() {
 }
 function translator() {
   const value=pref('translateEngine');
-  return value==='Apple'?'apple':value==='DeepL'?'deepl':value==='Google Cloud'?'cloud':'google';
+  return value==='Apple'?'apple':value==='Apple, then Google'?'both':value==='DeepL'?'deepl':value==='Google Cloud'?'cloud':'google';
 }
 function googleOrigin(engine) {
   if (engine==='deepl' || engine==='apple') return "'none'";
@@ -48,7 +48,7 @@ function offerGoogle(s,rows,rect,image) {
     s.google={id,deadline:now()+6000,last:s.web.title(),plan,ask};
     if (s.bars) for (const group of s.bars.panels) setBarVisibility(group,false,s.reduced);
     googleCall(s,'offerGoogle',{id,rows,rect,swatch,targets,target:targetLanguage(),cloud:s.translator==='cloud',
-      deepl,apple:s.translator==='apple',ask,groups:plan.batches.map(b=>b.parts)});
+      deepl,apple:usesApple(s.translator),both:s.translator==='both',ask,groups:plan.batches.map(b=>b.parts)});
   } catch (_) { stopGoogle(s,'無法開啟翻譯，請再試一次'); }
 }
 function stopGoogle(s,message='') {
@@ -75,9 +75,9 @@ function checkGoogle(s) {
   }
   g.running=true;
   g.deadline=now()+50000;
-  if (s.translator==='deepl' || s.translator==='apple') {
+  if (s.translator==='deepl' || usesApple(s.translator)) {
     if (!Object.values(targets).includes(cmd[3])) { stopGoogle(s,'無法開啟翻譯，請再試一次');return; }
-    if (s.translator==='apple') startApple(s,cmd[3]);
+    if (usesApple(s.translator)) startApple(s,cmd[3]);
     else startDeepL(s,cmd[3]);
     return;
   }

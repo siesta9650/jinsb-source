@@ -147,5 +147,7 @@
   "重新編輯長截圖": "重新编辑长截图",
   "已儲存，無法開啟系統編輯器": "已存储，无法打开系统编辑器",
   "向左滑動關閉": "向左滑动关闭",
-  "目前環境無法使用 Apple 翻譯，請確認 jinsb 已開啟 Stay without jinsb。": "目前环境无法使用 Apple 翻译，请确认 jinsb 已打开 Stay without jinsb。"
+  "目前環境無法使用 Apple 翻譯，請確認 jinsb 已開啟 Stay without jinsb。": "目前环境无法使用 Apple 翻译，请确认 jinsb 已打开 Stay without jinsb。",
+  "先由 jinsb-Duo 在本機翻譯，翻不了的文字才傳給 Google。圖片留在裝置上。": "先由 jinsb-Duo 在本机翻译，翻不了的文字才发给 Google。图片留在设备上。",
+  "無法傳送 Apple 翻譯要求，請查看 jinsb 記錄。": "无法发送 Apple 翻译请求，请查看 jinsb 的日志。"
 }
