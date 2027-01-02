@@ -12,20 +12,27 @@ header{height:35px;padding:0 7px 0 5px;gap:8px;white-space:nowrap;font-size:12px
 strong{border-radius:12px;background:#0c101a85;color:#94d8ff;padding:3px 8px;font-variant-numeric:tabular-nums;font-size:12px}
 output{flex:1;text-align:right;font-variant-numeric:tabular-nums}
 .warn output{color:#ffd291}
-nav{gap:6px}
-button{justify-content:center;gap:5px;border:none;height:46px;min-width:44px;border-radius:18px;color:inherit;background:#ffffff13;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+nav{gap:5px}
+button{justify-content:center;gap:4px;border:none;height:46px;min-width:44px;padding:0 5px;border-radius:18px;color:inherit;background:#ffffff13;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 button:disabled{opacity:.38}
 button:active{opacity:.75;transform:scale(.95)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#add{flex:1.4;background:#097aff;box-shadow:inset 0 1px #ffffff4d}
+#add{flex:1.04}
+#add svg,#auto svg{width:16px;height:16px;stroke-width:2.5}
+#auto{flex:1.25;background:#097aff;box-shadow:inset 0 1px #ffffff4d}
+#auto[aria-pressed=true]{background:#cf3944}
+#auto[aria-pressed=true] svg{display:none}
+#auto[aria-pressed=true]::before{content:"";width:11px;height:11px;background:currentColor;border-radius:3px}
+.running output{color:#c2e9ff}
 #done{flex:1;background:#ffffff27}
-@media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}}
+@media(max-width:327px){header{font-size:11px;gap:3px}strong{font-size:11px;padding:3px 6px}button{font-size:14px}#add svg,#auto svg{display:none}nav{gap:4px}}
 </style>
 <main><header><strong></strong><output aria-live="polite"></output></header>
 <nav>
 <button id="cancel"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
 <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
 <button id="add"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg><span></span></button>
+<button id="auto"><svg viewBox="0 0 24 24"><path d="m5 5 7 7 7-7M5 12l7 7 7-7"/></svg><span></span></button>
 <button id="done"></button>
 </nav></main>
 <script>
@@ -34,7 +41,13 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 const en=document.documentElement.lang==='en';
 const $=s=>document.querySelector(s);
 const words={
-  ready:['往下捲半頁，停穩後接圖','Scroll down half a screen'],
+  ready:['點自動，或往下捲再接圖','Tap Auto or scroll and Add'],
+  moving:['自動捲動中…','Auto-scrolling…'],
+  follow:['請往下捲，停穩後自動接圖','Scroll, then pause to join'],
+  stopped:['已停止，可接圖或完成','Stopped. Add or finish'],
+  end:['畫面沒動，已停止','No change. Stopped'],
+  idle:['已暫停，可再點自動','Paused. Tap Auto'],
+  manual:['此畫面請手動接圖','Use Add on this screen'],
   busy:['正在比對重疊處…','Matching…'],
   same:['畫面沒動，再往下捲','No change. Scroll further'],
   overlap:['重疊太少，往回捲一些','Scroll back a little'],
@@ -45,28 +58,34 @@ const words={
   denied:['目前無法截圖','Capture unavailable'],
   finish:['正在拼接長截圖…','Stitching…']
 };
-let seq=0,count=1,busy=false,maxed=false;
+let seq=0,running=false,active=0,blocked=false,lastProbe=null;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
 $('#add span').textContent=en?'Add':'接圖';
 $('#done').textContent=en?'Done':'完成';
 $('#cancel').setAttribute('aria-label',en?'Cancel':'取消');
 $('#undo').setAttribute('aria-label',en?'Undo last page':'移除上一段');
-window.scrollState=(n,height,key,limit=false)=>{
-  count=n;busy=key==='busy'||key==='finish';maxed=limit;
+window.scrollState=(n,height,key,limit=false,auto=false)=>{
+  if(blocked&&auto)return;
+  const busy=key==='busy'||key==='finish';
+  running=auto;blocked=false;lastProbe=null;
   $('strong').textContent=(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
   $('output').textContent=words[key][+en];
-  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied'].includes(key));
-  $('#undo').disabled=busy||n===1;$('#done').disabled=busy;
-  $('#add').disabled=busy||maxed;
+  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied','manual'].includes(key));
+  $('main').classList.toggle('running',running);
+  $('#auto span').textContent=running?(en?'Stop':'停止'):(en?'Auto':'自動');
+  $('#auto').setAttribute('aria-pressed',String(running));
+  $('#auto').disabled=!running&&(busy||limit);
+  $('#undo').disabled=running||busy||n===1;
+  $('#done').disabled=busy&&!running;
+  $('#add').disabled=running||busy||limit;
 };
 for(const button of document.querySelectorAll('button')){
   button.onclick=()=>{
-    if(button.id!=='cancel'){
-      if(busy||button.disabled)return;
-      busy=true;
-      for(const b of document.querySelectorAll('button:not(#cancel)'))b.disabled=true;
-    }
-    send(button.id);
+    if(button.disabled)return;
+    const op=button.id==='auto'&&running?'stop':button.id;
+    if(['stop','done','cancel'].includes(op)){blocked=true;window.clearJob()}
+    for(const b of document.querySelectorAll('button:not(#cancel)'))b.disabled=true;
+    send(op);
   };
 }
 async function rows(src,height){
@@ -84,17 +103,38 @@ async function rows(src,height){
   canvas.width=canvas.height=1;
   return gray;
 }
-let active=0;
-window.comparePages=async(id,h,first,second)=>{
+function changed(a,b,h,bottom){
+  let count=0,total=0;
+  for(let y=Math.floor(h*.16);y<bottom;y+=3){
+    for(let i=y*64+3;i<y*64+61;i++){
+      if(Math.abs(a[i]-b[i])>9)count++;
+      total++;
+    }
+  }
+  return count>total*.012;
+}
+window.observeScroll=async(id,h,bottom,base,live)=>{
+  if(blocked||!running)return;
   active=id;
+  try{
+    const [a,b]=await Promise.all([rows(base,h),rows(live,h)]);
+    if(active!==id)return;
+    const moved=changed(a,b,h,bottom);
+    const stable=moved&&lastProbe&&!changed(lastProbe,b,h,bottom);
+    lastProbe=moved&&!stable?b:null;
+    send('watch:'+id+':'+(stable?'still':moved?'moving':'same'));
+  }catch(_){if(active===id)send('watch:'+id+':retry')}
+};
+window.comparePages=async(id,h,first,second)=>{
+  if(blocked)return;
+  active=id;lastProbe=null;
   try{
     const [a,b]=await Promise.all([rows(first,h),rows(second,h)]);
     const match=scrollMatch(a,b,64,h);
     if(active===id)send('join:'+id+':'+(Array.isArray(match)?match.join(','):match));
   }catch(_){if(active===id)send('join:'+id+':retry')}
 };
-window.clearJob=()=>{active=0};
-$('#cancel').onclick=()=>{active=0;send('cancel')};
+window.clearJob=()=>{active=0;lastProbe=null};
 window.scrollState(1,0,'busy');
 send('ready');
 </script></html>

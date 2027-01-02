@@ -2,6 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const build=require('./build.cjs');
+const {start,drive,until}=require('./scroll-host.test.cjs');
 const useWebKit=process.argv.includes('--webkit');
 
 function samplePages(){
@@ -39,6 +40,7 @@ function samplePages(){
     ctx.fillStyle='#d2d4d9';ctx.fillRect(0,H-207,W,207);
     ctx.font='47px system-ui';ctx.fillText('9:4'+(offset?2:1),54,87);
     if(offset){ctx.fillStyle='#999';ctx.fillRect(W-11,600+offset/2,8,210)}
+    if(style==='overlay'){ctx.fillStyle='#152031';ctx.fillRect(54,H-426,W-111,288)}
     const probe=document.createElement('canvas');
     probe.width=64;probe.height=H;
     const out=probe.getContext('2d');
@@ -48,9 +50,59 @@ function samplePages(){
   window.framePNG=frame;
 }
 
+// Pass the packaged plugin's actual WK calls to the toolbar and relay its
+// document titles back. Supply the test page at the simulated app's offset
+// instead of the native mock's placeholder PNGs.
+async function automaticFlow(browser,follow){
+  const s=follow?start():drive();
+  const page=await browser.newPage({viewport:{width:356,height:96},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(4000);
+  await page.setContent(s.html);
+  await page.evaluate(samplePages);
+  let i=s.returns.length-1,base=0,id=0;
+  async function deliver(){
+    while(i<s.returns.length){
+      const [,name,json]=/^window\.(\w+)\((.*)\)$/.exec(s.returns[i++]);
+      const args=JSON.parse('['+json+']');
+      const title=await page.evaluate(async({name,args,base,offset})=>{
+        if(name==='observeScroll'||name==='comparePages'){
+          args.splice(-2,2,framePNG(base),framePNG(offset,name==='observeScroll'?'overlay':'normal'));
+        }
+        await window[name](...args);
+        return document.title;
+      },{name,args,base,offset:s.offset});
+      if(name==='observeScroll'||name==='comparePages'){s.title=title;s.tick(100)}
+    }
+  }
+  await deliver();
+  await page.locator('#auto').tap();
+  s.title=await page.title();s.tick(100);await deliver();
+  for(const distance of (follow?[920,809]:[920,809,0])){
+    if(follow){
+      s.offset+=distance;
+      for(let n=0;n<2;n++){
+        until(s,'observeScroll('+(++id)+',');await deliver();
+      }
+    }else s.step=distance;
+    until(s,'comparePages('+(++id)+',');await deliver();
+    base+=distance;
+    assert.match(await page.locator('strong').textContent(),new RegExp((2556+base)+' px$'));
+  }
+  assert.equal(await page.locator('#auto').getAttribute('aria-pressed'),String(follow));
+  await page.locator('#done').tap();
+  s.title=await page.title();s.tick(400);
+  assert.equal(s.displayed.data.height,4285);
+  assert(s.displayed.data.rows.every((value,y)=>value===(y<172?'header':y>=4285-150?'footer':y)));
+  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
+  await page.close();
+  console.log('PASS Auto → '+(follow?'follow':'scroll')+' → real PNG joins → Done, every output row');
+}
+
 (async()=>{
   const browser=useWebKit?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   try{
+    await automaticFlow(browser,false);
+    await automaticFlow(browser,true);
     for(const [width,lang] of [[296,'en'],[356,'zh-Hant']]){
       const page=await browser.newPage({viewport:{width,height:96},hasTouch:true,isMobile:true});
       page.setDefaultTimeout(4500);
@@ -58,12 +110,13 @@ function samplePages(){
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(build.scrollHTML().replace('lang="zh-Hant"','lang="'+lang+'"'));
       assert.match(await page.title(),/Scroll:1:ready/);
-      for(const key of ['busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish']){
+      for(const key of ['busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish',
+                        'moving','follow','stopped','idle','end','manual']){
         const fits=await page.evaluate(key=>{
-          scrollState(10,14526,key,key==='limit');
+          scrollState(10,14526,key,key==='limit',['moving','follow'].includes(key));
           const header=document.querySelector('header');
           return header.scrollWidth<=header.clientWidth+1&&document.body.scrollWidth<=innerWidth&&
-            [...document.querySelectorAll('button')].every(b=>b.clientWidth>=44&&b.clientHeight>=44);
+            [...document.querySelectorAll('button')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);
         },key);
         assert(fits,lang+' layout '+key);
       }
@@ -72,6 +125,37 @@ function samplePages(){
       await page.locator('#add').tap();
       assert.match(await page.title(),/:add$/);assert(await page.locator('#add').isDisabled());
       await page.evaluate(samplePages);
+      await page.evaluate(()=>window.scrollState(1,2556,'ready'));
+      const auto=page.locator('#auto');
+      assert.equal(await auto.textContent(),lang==='en'?'Auto':'自動');
+      await auto.tap();assert.match(await page.title(),/:auto$/);
+      await page.evaluate(()=>scrollState(1,2556,'moving',false,true));
+      assert.equal(await auto.textContent(),lang==='en'?'Stop':'停止');
+      assert(await page.locator('#add').isDisabled());
+      await page.evaluate(()=>scrollState(1,2556,'follow',false,true));
+      const watch=await page.evaluate(async()=>{
+        const base=framePNG(0),states=[];
+        for(const [i,offset] of [0,340,721,721,902,0,902,902].entries()){
+          await observeScroll(i+1,2556,1738,base,framePNG(offset,'overlay'));
+          states.push(document.title.split(':').pop());
+        }
+        return states;
+      });
+      assert.deepEqual(watch,['same','moving','moving','still','moving','same','moving','still']);
+      await page.evaluate(()=>scrollState(1,2556,'busy',false,true));
+      assert(await auto.isEnabled()&&await page.locator('#done').isEnabled());
+      await page.evaluate(async()=>{
+        const a=framePNG(0),b=framePNG(950);
+        const job=comparePages(15,2556,a,b);
+        document.querySelector('#auto').click();
+        await job;await comparePages(16,2556,a,b);
+      });
+      assert.match(await page.title(),/:stop$/);
+      await page.evaluate(()=>scrollState(1,2556,'stopped'));
+      assert(await page.locator('#add').isEnabled());
+      await page.evaluate(()=>scrollState(10,12155,'limit',true));
+      assert(await auto.isDisabled());
+      await page.evaluate(()=>scrollState(1,2556,'ready'));
       const trials=[[1331,'normal'],[100,'normal'],[774,'normal'],[1264,'bar'],[0,'normal'],[2512,'normal'],[749,'repeat'],[940,'blank']];
       for(const [d,style] of trials){
         const match=await page.evaluate(async([d,style])=>{

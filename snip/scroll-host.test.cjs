@@ -17,7 +17,7 @@ function layer(rows,y=0){
       return layer(above.rows.concat(rows),y);
     }};
 }
-function start(options={}){
+function start(options={},install){
   let host;
   const s=simulate({renderer:'ok',material:'glass',presentation:'direct',
     preview:target=>'png'+target.size.join('x'),
@@ -42,6 +42,7 @@ function start(options={}){
       const app=classes.UIApplication.sharedApplication();
       app._accessibilityFrontMostApplication=()=>objc({bundleIdentifier:()=>s.app});
       classes.UIApplication.sharedApplication=()=>app;
+      install?.(s,classes,objc);
     },...options});
   s.begin();s.action('long');
   assert.match(s.html,/function scrollMatch/);
@@ -61,6 +62,7 @@ function start(options={}){
   };
   return s;
 }
+if(require.main!==module){module.exports={start,drive,until};return}
 for(const action of ['save','both','copy','share','ocr']){
   const s=start();
   s.add(1073,615);s.add(924,844);s.add(1012,710);
@@ -110,3 +112,125 @@ for(const event of ['cancel','lock','disable','denied','switch','turn','timeout'
   assert.equal(s.captures,['timeout','same','bad','budget'].includes(event)?2:1);
 }
 console.log('PASS scroll host, every stitched row, fixed bars, undo, 5 outputs, single preview, stale requests, lock, policy, budgets and app changes');
+
+// Exercise the actual compiled auto state machine, substituting only the app
+// scroll view and the WK image matcher. A new pulse requires a validated join.
+function drive(kind='direct') {
+  return start({},(s,classes,objc)=>{
+    s.pulses=[];s.stops=[];s.step=900;
+    const app=objc({bundleId:()=>kind==='other'?'other.app':s.app});
+    const view=objc({
+      application:()=>app,
+      visibleFrame:()=>[0,90,393,650],
+      isAutoscrolling:()=>kind==='in-use'||!!s.moving,
+      canScrollInAtLeastOneDirection:()=>kind!=='static',
+      autoscrollInDirection_:direction=>{
+        s.pulses.push({direction,t:s.t});
+        if(kind==='decline')return false;
+        s.moving=true;return true;
+      },
+      pauseAutoscrolling:()=>{
+        s.stops.push(s.t);
+        s.moving=false;s.offset+=s.step;
+      }
+    });
+    if(kind==='no-stop')delete view.pauseAutoscrolling;
+    if(kind==='list'){
+      app.scrollViewsForAutoScroll=()=>[view];
+      classes.AXElement=objc({applicationAtCoordinate_:()=>app});
+    }else if(kind==='wrapper'){
+      const raw=objc({});
+      classes.AXUIElement=objc({scrollAncestorAtCoordinate_:()=>raw});
+      classes.AXElement=objc({elementWithUIElement_:el=>el===raw?view:null});
+    }else classes.AXUIElement=objc({scrollAncestorAtCoordinate_:point=>{s.point=point;return view}});
+  });
+}
+function until(s,part,ms=3900) {
+  for(let i=0;i<ms&&!s.returns.at(-1)?.includes(part);i+=50)s.tick(50);
+  assert(s.returns.at(-1)?.includes(part),part+' missing: '+s.returns.slice(-3)+' '+s.log.slice(-3));
+}
+for(const kind of ['direct','wrapper','list']){
+  const s=drive(kind);s.command('auto');
+  assert(s.moving,kind);
+  if(kind==='direct')assert.deepEqual(Array.from(s.point),[393*.5,852*.42]);
+  for(const [i,step] of [900,1062,0].entries()){
+    s.step=step;
+    until(s,'comparePages('+(i+1)+',');
+    assert(!s.moving);assert.equal(s.stops.length,i+1);
+    assert.equal(s.pulses[i].direction,4);
+    assert.equal(s.stops[i]-s.pulses[i].t,[650,701,641][i]);
+    s.tick(200);assert.equal(s.pulses.length,i+1);
+    s.command('join:'+(i+1)+':'+(step?step+',617':'same'));
+  }
+  assert.match(s.returns.at(-1),/3,4518,"end",false,false/);
+  s.tick(2000);assert.equal(s.captures,4);assert.equal(s.pulses.length,3);
+  assert.deepEqual(s.triggerStates,[false,false,false,false]);
+  s.command('done',320);assert.equal(s.displayed.data.height,4518);
+  assert(s.displayed.data.rows.every((v,y)=>v===(y<172?'header':y>=4518-150?'footer':y)));
+  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
+}
+for(const event of ['stop','cancel','lock','disable','switch','turn','denied','done']){
+  const s=drive();s.command('auto');assert(s.moving);
+  if(event==='lock')s.lockComplete();
+  else if(event==='disable')s.enable(false);
+  else if(event==='switch')s.app='test.other';
+  else if(event==='turn')s.screen=[0,0,852,393];
+  else if(event==='denied')s.permitted=false;
+  else s.command(event);
+  s.tick(3000);
+  assert(!s.moving,event);assert.equal(s.pulses.length,1);
+  assert.equal(s.stops.length,1);assert.equal(s.captures,1);
+  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
+  if(event==='done')assert(s.html.includes('data-long="yes"'));
+  else if(event==='stop'||event==='denied')assert.match(s.returns.at(-1),/"(stopped|denied)",false,false/);
+  else assert(!s.visible,event);
+}
+for(const kind of ['other','decline','in-use','static','no-stop']){
+  const s=drive(kind);s.command('auto');
+  assert.match(s.returns.at(-1),/"follow",false,true/);
+  s.command('stop');s.tick(4000);
+  assert.equal(s.captures,1);assert.equal(s.stops.length,0);
+  assert.equal(s.pulses.length,kind==='decline'?1:0);
+}
+for(const kind of ['overlap','ambiguous','retry','stop','timeout','budget']){
+  const s=drive();s.command('auto');until(s,'comparePages(1,');
+  if(kind==='stop')s.command('stop');
+  else if(kind==='timeout')s.tick(6000);
+  else if(kind==='budget'){s.large=true;s.command('join:1:901,414')}
+  else s.command('join:1:'+kind);
+  s.command('join:1:901,414');s.tick(2000);
+  assert.match(s.returns.at(-1),/1,2556,"(overlap|ambiguous|retry|stopped|limit)",(false|true),false/);
+  assert.equal(s.pulses.length,1);assert.equal(s.captures,2);
+}
+{
+  const s=drive();s.command('auto');
+  until(s,'comparePages(1,');s.command('join:1:same');
+  assert.match(s.returns.at(-1),/"follow",false,true/);
+  s.command('done',400);s.tick(3000);assert.equal(s.captures,2);
+}
+{
+  const s=start();s.command('auto');
+  until(s,'observeScroll(1,');s.command('watch:1:same');
+  s.offset=921;
+  until(s,'observeScroll(2,');s.command('watch:2:moving');
+  until(s,'observeScroll(3,');s.command('watch:3:still');
+  until(s,'comparePages(4,');s.command('join:4:921,615');
+  assert.match(s.returns.at(-1),/2,3477,"follow",false,true/);
+  until(s,'observeScroll(5,');s.command('stop');
+  s.command('watch:5:still');s.tick(3400);
+  assert.deepEqual(s.triggerStates,[false,true,true,true,false,true]);
+  assert.equal(s.photos.length+s.writes.length+s.sounds.length,0);
+  s.command('done',320);assert.equal(s.displayed.data.height,3477);
+}
+{
+  const s=start();s.command('auto');
+  for(let i=1;i<22;i++){s.tick(740);s.command('watch:'+i+':same')}
+  assert.match(s.returns.at(-1),/"idle",false,false/);
+  const n=s.captures;s.tick(5000);assert.equal(s.captures,n);
+}
+for(const app of [null,'com.apple.springboard']){
+  const s=start({},s=>s.app=app);
+  s.command('auto');s.tick(5000);
+  assert.match(s.returns.at(-1),/"manual",false,false/);assert.equal(s.captures,1);
+}
+console.log('PASS automatic stitching, bounded pulses, page end, follow mode, overlap failures, cancellation and foreground guards');

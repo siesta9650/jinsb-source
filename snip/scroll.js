@@ -1,10 +1,11 @@
-// Scroll mode never records in the background. Each Add hides this small,
-// non-key window, then requests exactly one policy-checked still image.
+// Only clean captures taken with this non-key window hidden enter the stitch.
+// Auto mode also uses temporary in-memory probes to detect a pause in scrolling.
 const scrollHTML=__SCROLL_HTML__;
 const scrollBytes=32*1024*1024;
 function scrollApp() {
   const app=optional(cls('UIApplication').sharedApplication(),'_accessibilityFrontMostApplication');
-  return optional(app,'bundleIdentifier')||null;
+  if (typeof app==='string') return app || null;
+  return optional(app,'bundleIdentifier')||optional(app,'displayIdentifier')||null;
 }
 function scrollFrame(frame) {
   const [,,w,h]=frame;
@@ -51,20 +52,24 @@ function currentScroll(s) {
   }
   return true;
 }
+function scrollLimit(r) {
+  return r.pages.length>=10 || r.total+Math.floor(r.height*.018)>r.maxHeight || !!r.limit;
+}
 function scrollState(s,key) {
   if (session!==s || !s.roll) return;
   const r=s.roll;
-  const maxed=r.pages.length>=10 || r.total+Math.floor(r.height*.018)>r.maxHeight || !!r.limit;
+  const maxed=scrollLimit(r);
   if (key==='ready' && maxed) key='limit';
   if (key!=='busy' && key!=='finish') r.pending=null;
+  if (r.auto && !['busy','moving','follow'].includes(key)) cancelAuto(r);
   r.web.evaluateJavaScript_completionHandler_('window.scrollState('+
-    [r.pages.length,r.total,JSON.stringify(key),maxed].join(',')+')',null);
+    [r.pages.length,r.total,JSON.stringify(key),maxed,!!r.auto].join(',')+')',null);
 }
-function scrollPNG(image,width,height) {
+function scrollPNG(image,width,height,decoded=null) {
   let data=null;
-  try { data=drawBitmap({bitmap:image},[0,0,width,height],width,height,1,null,true); } catch (_) {}
+  try { data=drawBitmap(decoded||{bitmap:image},[0,0,width,height],width,height,1,null,true); } catch (_) {}
   if (!data) {
-    const ci=imageSource(image,true)?.source;
+    const ci=decoded?.source||imageSource(image,true)?.source;
     if (!ci) throw Error();
     const [x,y,w,h]=ci.extent(),kx=width/w,ky=height/h;
     const layer=ci.imageByApplyingTransform_([kx,0,0,ky,-x*kx,-y*ky]);
@@ -76,9 +81,9 @@ function scrollPNG(image,width,height) {
   if (!data || !data.length()) throw Error();
   return data;
 }
-function scrollProbe(page,height) {
+function scrollProbe(page,height,decoded=null) {
   if (page.probe) return page.probe;
-  const data=scrollPNG(page.image,64,height);
+  const data=scrollPNG(page.image,64,height,decoded);
   if (data.length()>2*1024*1024) throw Error();
   const probe=data.base64EncodedStringWithOptions_(0);
   if (!probe) throw Error();
@@ -86,7 +91,7 @@ function scrollProbe(page,height) {
 }
 function nextPage(s) {
   const r=s.roll;
-  if (r.limit || r.pages.length>=10) { scrollState(s,'limit');return; }
+  if (scrollLimit(r)) { scrollState(s,'limit');return; }
   const id=++r.serial;
   r.pending={id,deadline:now()+5500};
   scrollState(s,'busy');
@@ -117,6 +122,7 @@ function appendPage(s,id,result) {
   if (!pending || pending.id!==id || !pending.page) return;
   if (['same','ambiguous','overlap','retry'].includes(result)) {
     log('Snip · 接圖保留原進度 '+result);
+    if (r.auto && result==='same') { autoUnchanged(s);return; }
     scrollState(s,result);return;
   }
   const [delta,cut]=result.split(',').map(Number);
@@ -138,7 +144,8 @@ function appendPage(s,id,result) {
     r.pages.push({...pending.page,delta,cut});
     r.total+=delta;
     log('Snip · 接圖 '+r.pages.length+' 張 +'+delta+' px → '+r.total);
-    scrollState(s,'ready');
+    if (r.auto && !scrollLimit(r)) continueAuto(s,delta);
+    else scrollState(s,'ready');
   } catch (_) { scrollState(s,'retry'); }
 }
 function undoPage(s) {
@@ -205,16 +212,21 @@ function checkScroll(s) {
     scrollState(s,'retry');
   }
   const title=r.web.title()||'';
-  const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry))$/.exec(title);
+  const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|auto|stop|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry)|watch:(\d+):(same|moving|still|retry))$/.exec(title);
   if (!cmd || +cmd[1]<=r.seq) return;
   r.seq=+cmd[1];
   const op=cmd[2];
   if (op==='cancel') { close();return; }
   if (!currentScroll(s)) return;
-  if (op==='ready') { r.ready=true;r.pending=null;scrollState(s,'ready');return; }
+  if (op==='ready' && !r.ready) { r.ready=true;scrollState(s,'ready');return; }
   if (!r.ready) return;
   if (cmd[3]) { appendPage(s,+cmd[3],cmd[4]);return; }
-  if (r.pending) return;
+  if (cmd[5]) { watchedPage(s,+cmd[5],cmd[6]);return; }
+  if (r.auto && (op==='stop' || op==='done')) {
+    if (!stopAuto(s,op==='done'?null:'stopped')) return;
+  }
+  if (r.pending || r.auto) return;
+  if (op==='auto') startAuto(s);
   if (op==='add') nextPage(s);
   if (op==='undo') undoPage(s);
   if (op==='done') finishScroll(s);

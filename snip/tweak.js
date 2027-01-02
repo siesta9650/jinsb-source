@@ -31,6 +31,7 @@ __PHOTOS__
 __PREVIEW__
 __NATIVE_EDIT__
 __SCROLL__
+__AUTO_SCROLL__
 __INK__
 __TEXT_INPUT__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
@@ -60,6 +61,7 @@ __TEXT_INPUT__
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
+      cancelAuto(s.roll);
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;
       s.roll=null;
@@ -490,7 +492,11 @@ __TEXT_INPUT__
       const s = session;
       if (!s) return;
       if (!enabled || now() > s.end || locked()) { close(); return; }
-      if (s.roll) { checkScroll(s); return; }
+      if (s.roll) {
+        checkScroll(s);
+        if (session===s && s.roll?.auto) tickAuto(s);
+        return;
+      }
       if (s.handoff) { checkHandoff(s); return; }
       if (s.markup) { checkMarkup(s); return; }
       if (s.preview) { maintainPreview(s); return; }
@@ -562,7 +568,7 @@ __TEXT_INPUT__
     return (allowed != null || permitted != null) && (allowed == null || !!allowed) &&
       (permitted == null || !!permitted);
   }
-  function snapshot() {
+  function readSnapshot() {
     // ScreenshotServices returns a UIImage or a wrapper around it. Use its
     // main-display snapshot only, never the automatic save/presentation flow.
     const factory = cls('SSScreenSnapshotter');
@@ -585,9 +591,12 @@ __TEXT_INPUT__
     if (display && !display.isEqual_(screen)) throw Error('快照螢幕不符');
     const image = optional(result,'image') || result;
     if (!optional(image,'isKindOfClass:',cls('UIImage'))) throw Error('系統未回傳截圖');
+    return image;
+  }
+  function snapshot() {
     // Materialize even a surface-backed screenshot before the editor opens.
     // Later edits and full-screen actions reuse only this frozen bitmap.
-    return render(image,{live:true,action:'freeze'}).image;
+    return render(readSnapshot(),{live:true,action:'freeze'}).image;
   }
   function openEditor() {
     if (!enabled || locked()) return false;
