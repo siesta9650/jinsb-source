@@ -146,7 +146,7 @@ async function screen(browser,width,height,full){
   assert.equal(await page.evaluate(()=>window.packet),undefined);
   assert.match(await page.locator('output').textContent(),/無法輸出標註/);
   await page.evaluate(()=>document.querySelector('#ink').dispatchEvent(new Event('contextrestored')));
-  for(const action of ['save','both','copy','share','ocr']){
+  for(const action of ['save','both','copy','share','ocr','translate']){
     await tool(action);
     const msg=await page.evaluate(()=>window.packet);
     assert.equal(msg.split(':').slice(1,3).join(':'),action+':'+rect.join());
@@ -190,7 +190,7 @@ async function screen(browser,width,height,full){
   }
   assert.deepEqual(errors,[]);
   await page.close();
-  console.log('PASS',full?'full':'region',width,height,'pen, free rectangles, arrow, ellipse, text, mosaic, history, lossless preview to all five actions');
+  console.log('PASS',full?'full':'region',width,height,'pen, free rectangles, arrow, ellipse, text, mosaic, history, lossless preview to all six actions');
 }
 (async()=>{
   const browser=useWebKit?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});

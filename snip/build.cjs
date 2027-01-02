@@ -28,6 +28,7 @@ function compile() {
     .replace('__PHOTOS__', () => read('photos.js').trim().replace(/^/gm,'  '))
     .replace('__INK__', () => read('ink.js').trim().replace(/^/gm,'  '))
     .replace('__TEXT_INPUT__', () => read('text-input.js').trim().replace(/^/gm,'  '))
+    .replace('__TRANSLATION__', () => read('translation.js').trim().replace(/^/gm,'  '))
     .replace('__EDITOR__', () => JSON.stringify(html));
   return pkg;
 }

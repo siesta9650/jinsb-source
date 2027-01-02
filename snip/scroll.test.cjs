@@ -92,6 +92,7 @@ async function scrollFlow(browser,mode){
     assert(s.returns.at(-1).includes('comparePages('+(++id)+','));
     await deliver();
     base+=distance;
+    assert.equal(await page.locator('header').getAttribute('class'),'quiet');
     assert.match(await page.locator('strong').textContent(),new RegExp((2556+base-initial)+' px$'));
   }
   await page.locator('#done').tap();
@@ -114,7 +115,7 @@ async function scrollFlow(browser,mode){
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(build.scrollHTML().replace('lang="zh-Hant"','lang="'+lang+'"'));
       assert.match(await page.title(),/Scroll:1:ready/);
-      for(const key of ['position','starting','busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish']){
+      for(const key of ['position','starting','busy','ready','same','overlap','ambiguous','denied','limit','undo','retry','finish','finishFailed']){
         const fits=await page.evaluate(key=>{
           const initial=['position','starting'].includes(key);
           scrollState(initial?0:10,initial?0:14526,key,key==='limit');
@@ -123,6 +124,14 @@ async function scrollFlow(browser,mode){
             [...document.querySelectorAll('button:not([hidden])')].every(b=>b.clientWidth>=44&&b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1);
         },key);
         assert(fits,lang+' layout '+key);
+        const quiet=['busy','ready','same','overlap','ambiguous','denied','limit','retry'].includes(key);
+        assert.equal(await page.locator('header').evaluate(el=>el.classList.contains('quiet')),quiet);
+        if(quiet){
+          const n=await page.locator('strong').boundingBox();
+          assert(Math.abs(n.x+n.width/2-width/2)<=2);
+          assert((await page.locator('output').boundingBox()).width<=1);
+          assert.match(await page.locator('strong').textContent(),/^10 .*14526 px$/);
+        }
       }
       await page.evaluate(()=>window.scrollState(0,0,'position'));
       assert(await page.locator('#undo').isHidden()&&await page.locator('#done').isHidden());
@@ -132,6 +141,7 @@ async function scrollFlow(browser,mode){
       assert(await page.locator('#add').isDisabled());
       await page.evaluate(()=>window.scrollState(1,2556,'ready'));
       assert(await page.locator('#undo').isDisabled());
+      assert((await page.locator('output').boundingBox()).width>1);
       await page.locator('#add').tap();
       assert.match(await page.title(),/:add$/);assert(await page.locator('#add').isDisabled());
       await page.evaluate(samplePages);
@@ -184,6 +194,9 @@ async function scrollFlow(browser,mode){
     assert(await page.locator('#full').isVisible());
     assert.equal((await page.locator('#full').textContent()).trim(),'長圖');
     assert.equal(await page.locator('#full').getAttribute('aria-pressed'),'true');
+    await page.locator('#translate').click();
+    assert.match(await page.title(),/translate:0,0,1179,6162$/);
+    await page.evaluate(()=>window.resumeEditor(''));
     await page.locator('#region').click();
     assert.equal(await page.locator('#region').getAttribute('aria-pressed'),'true');
     await page.locator('#full').click();

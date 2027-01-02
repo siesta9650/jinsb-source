@@ -5,6 +5,7 @@ const tools = [
   ['long','長截圖','arrow.up.and.down'],
   ['cancel','取消','xmark'], ['reset','重選','arrow.counterclockwise'],
   ['share','分享','square.and.arrow.up'], ['ocr','OCR','text.viewfinder'],
+  ['translate','翻譯','translate'],
   ['copy','複製','doc.on.doc'], ['save','儲存','square.and.arrow.down'],
   ['both','儲存並複製','plus.square.on.square']
 ];
@@ -67,7 +68,8 @@ function makeBars(s) {
         button.addTarget_action_forControlEvents_(s.root,'snipTool:',64);
         const config = optional(cls('UIImageSymbolConfiguration'),'configurationWithPointSize:weight:',top?17:19,5);
         const icon = (config && optional(cls('UIImage'),'systemImageNamed:withConfiguration:',symbol)) ||
-          optional(cls('UIImage'),'systemImageNamed:',symbol);
+          optional(cls('UIImage'),'systemImageNamed:',symbol) ||
+          (id==='translate' && optional(cls('UIImage'),'systemImageNamed:','globe'));
         const glyph = icon && cls('UIImageView').alloc().initWithImage_(icon);
         if (glyph) {
           glyph.setUserInteractionEnabled_(false);
@@ -125,8 +127,9 @@ function updateBars(s, values) {
       if (w>s.frame[2]+1 || h>s.frame[3]+1) throw Error('invalid frame');
       panel.setFrame_(frame);
       const inner = w-10, height = h-10;
-      const bothWidth = Math.min(inner-(full?4:5)*44,Math.max(english?79:65,Math.round(inner*0.227)));
-      const unit = (inner-bothWidth)/(full?4:5);
+      const units=items.length-(full?2:1); // exclude Save + Copy and the hidden reset button
+      const bothWidth = Math.min(inner-units*44,Math.max(english?79:65,Math.round(inner*0.21)));
+      const unit = (inner-bothWidth)/units;
       let x=5;
       for (const {id,button,glyph,label} of items) {
         const hidden = full && id==='reset';
@@ -142,8 +145,16 @@ function updateBars(s, values) {
         button.setBackgroundColor_(tint?cls('UIColor').colorWithRed_green_blue_alpha_(...tint):clear());
         if (top) optional(button,'setSelected:',selected);
         const compact=top && id!=='cancel' && w<(english?317:284);
+        const wrap=id==='both' && width<(english?67:54);
+        if (id==='both') {
+          label.setText_(wrap?(english?'Save +\nCopy':'儲存\n並複製'):tr('儲存並複製'));
+          optional(label,'setNumberOfLines:',wrap?2:1);
+        }
         if (glyph) glyph.setHidden_(compact);
-        if (glyph && !compact) {
+        if (glyph && wrap) {
+          glyph.setFrame_([(width-19)/2,2,19,19]);
+          label.setFrame_([1,22,width-2,31]);
+        } else if (glyph && !compact) {
           const contentWidth=english?(id==='region'?76:id==='long'?65:102):(id==='region'?55:71);
           const gx = id==='cancel'?(width-20)/2:Math.max(1,(width-contentWidth)/2);
           glyph.setFrame_(top?[gx,12,20,20]:[(width-22)/2,6,22,22]);

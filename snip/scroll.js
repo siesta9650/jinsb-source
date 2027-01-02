@@ -206,10 +206,10 @@ function stitch(r) {
 }
 function finishScroll(s) {
   const r=s.roll;
-  r.pending={deadline:now()+6000};
+  const pending=r.pending={finishing:true,deadline:now()+6000};
   scrollState(s,'finish');
   after(.04,()=>{
-    if (!currentScroll(s)) return;
+    if (r.pending!==pending || !currentScroll(s)) return;
     try {
       const image=stitch(r);
       if (!currentScroll(s)) return;
@@ -217,7 +217,7 @@ function finishScroll(s) {
       edit(image,true);
     } catch (_) {
       log('Snip · 長截圖合成失敗，保留進度');
-      if (session===s) scrollState(s,'retry'); else fail('無法啟動長截圖');
+      if (session===s) scrollState(s,'finishFailed'); else fail('無法啟動長截圖');
     }
   });
 }
@@ -229,7 +229,7 @@ function checkScroll(s) {
     s.win.setHidden_(false);
     log('Snip · 長截圖逾時，已恢復工具列');
     optional(r.web,'evaluateJavaScript:completionHandler:','window.clearJob()',null);
-    scrollState(s,'retry');
+    scrollState(s,r.pending.finishing?'finishFailed':'retry');
   }
   const title=r.web.title()||'';
   const cmd=/^Scroll:(\d+):(ready|cancel|add|undo|done|join:(\d+):(\d+,\d+|same|ambiguous|overlap|retry))$/.exec(title);

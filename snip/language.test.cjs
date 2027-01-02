@@ -12,7 +12,8 @@ for(const [language,locale,en] of [['English','zh-TW',true],['繁體中文','en-
   assert(s.html.includes('lang="'+(en?'en':'zh-Hant')+'"'));
   assert.equal(s.buttons[0].label,en?'Region':'區域');
   assert.equal(s.buttons[2].label,en?'Scroll':'長截圖');
-  assert.equal(s.buttons[9].label,en?'Save + Copy':'儲存並複製');
+  assert.equal(s.buttons[7].label,en?'Translate':'翻譯');
+  assert.equal(s.buttons[10].label,en?'Save + Copy':'儲存並複製');
   s.post('input:'+JSON.stringify({op:'open',id:55,value:'編輯',frame:[24,120,320,60]}));
   assert.equal(s.field.value,'編輯');
   assert.deepEqual(s.buttons.slice(-2).map(b=>b.title),en?['Cancel','OK']:['取消','確定']);
@@ -57,12 +58,16 @@ async function run(browser,width,height){
   };
   await tap('full');await check();
   assert.equal(await page.locator('#both').textContent(),'Save + Copy');
+  assert.equal(await page.locator('#ocr + #translate').textContent(),'Translate');
   await tap('region');
   const r=await page.locator('#stage').boundingBox();
   await page.mouse.move(r.x+r.width*.2,r.y+r.height*.46);
   await page.mouse.down();await page.mouse.move(r.x+r.width*.82,r.y+r.height*.7);await page.mouse.up();
   assert(await page.locator('#reset').isVisible());
   await check();
+  await tap('translate');
+  assert.equal(await page.locator('output').textContent(),'Preparing translation…');
+  await page.evaluate(()=>window.resumeEditor(''));
   await tap('pen');await check();
   assert.equal(await page.locator('#colors button').first().getAttribute('aria-label'),'Red');
   await tap('shape');await check();

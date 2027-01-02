@@ -11,7 +11,8 @@ header,nav,button{display:flex;align-items:center}
 header{height:35px;padding:0 7px 0 5px;gap:8px;white-space:nowrap;font-size:12px;font-weight:550}
 strong{border-radius:12px;background:#0c101a85;color:#94d8ff;padding:3px 8px;font-variant-numeric:tabular-nums;font-size:12px}
 output{flex:1;text-align:right;font-variant-numeric:tabular-nums}
-.warn output{color:#ffd291}
+header.quiet{justify-content:center;padding:0}
+header.quiet output{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 nav{gap:5px}
 button{justify-content:center;gap:4px;border:none;height:46px;min-width:44px;padding:0 5px;border-radius:18px;color:inherit;background:#ffffff13;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 button:disabled{opacity:.38}
@@ -47,7 +48,8 @@ const words={
   limit:['已達長度上限，請按完成','Limit reached. Tap Done'],
   undo:['已復原，回到上一段再接圖','Undone. Scroll back a bit'],
   denied:['目前無法截圖','Capture unavailable'],
-  finish:['正在拼接長截圖…','Stitching…']
+  finish:['正在拼接長截圖…','Stitching…'],
+  finishFailed:['拼接失敗，請再按完成','Stitch failed. Tap Done']
 };
 let seq=0,active=0,blocked=false;
 const send=text=>document.title='Scroll:'+(++seq)+':'+text;
@@ -58,9 +60,12 @@ window.scrollState=(n,height,key,limit=false)=>{
   const busy=key==='busy'||key==='finish'||key==='starting',initial=n===0;
   blocked=false;
   $('strong').textContent=initial?(en?'Start point':'選擇起點'):(en?n+(n===1?' shot':' shots'):n+' 張')+' · '+height+' px';
+  // Keep the result available to VoiceOver without repeating hints after Add.
+  const quiet=(n>1 && key==='ready') ||
+    (!initial && ['busy','same','overlap','ambiguous','retry','limit','denied'].includes(key));
+  $('header').classList.toggle('quiet',quiet);
   $('output').textContent=words[key][+en];
   $('#undo').hidden=$('#done').hidden=initial;
-  $('main').classList.toggle('warn',['same','overlap','ambiguous','retry','limit','denied'].includes(key));
   $('#add span').textContent=initial?(en?'Start':'開始'):(en?'Add':'接圖');
   $('#undo').disabled=busy||n<=1;
   $('#done').disabled=initial||busy;

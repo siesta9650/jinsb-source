@@ -100,7 +100,19 @@ for(const event of ['cancel','lock','denied','turn','disable']){
   assert(!s.visible,event);
 }
 console.log('PASS position before first capture, no stale editor frame, first-shot policy and cancellation');
-for(const action of ['save','both','copy','share','ocr']){
+{
+  const s=start({},(s,classes)=>{
+    const load=classes.CIImage.imageWithData_;
+    classes.CIImage.imageWithData_=data=>s.failStitch?null:load(data);
+  });
+  s.first();s.add(715);
+  s.failStitch=true;s.command('done',350);
+  assert.match(s.returns.at(-1),/scrollState\(2,3271,"finishFailed"/);
+  assert(s.visible);
+  s.failStitch=false;s.command('done',350);
+  assert.equal(s.displayed.data.height,3271);assert.equal(s.captures,3);
+}
+for(const action of ['save','both','copy','share','ocr','translate']){
   const s=start();
   s.first();
   s.add(1073,615);s.add(924,844);s.add(1012,710);
@@ -115,7 +127,10 @@ for(const action of ['save','both','copy','share','ocr']){
   for(let y=0;y<total;y++)assert.equal(rows[y],y<172?'header':y>=total-150?'footer':y,'row '+y);
   s.action(action+':0,0,'+width+','+total);
   const img=s.photos[0]||s.writes[0]||s.shares[0];
-  if(action==='ocr'){assert.equal(s.strings.length,1);assert(!img)}
+  if(action==='ocr'||action==='translate'){
+    assert.equal(s.strings.length,Number(action==='ocr'));assert(!img);
+    assert.deepEqual(s.ocr[0].rows,rows);
+  }
   else assert.deepEqual(img.data.rows,rows);
   const save=action==='save'||action==='both';
   assert.equal(s.photos.length,Number(save));assert.equal(s.edits.length,0);assert.equal(!!s.thumbnail,save);
@@ -150,7 +165,7 @@ for(const event of ['cancel','lock','disable','denied','switch','turn','timeout'
   assert(!s.visible);assert.equal(s.photos.length+s.reads+s.writes.length+s.edits.length,0);
   assert.equal(s.captures,event==='cancel'?1:['timeout','same','bad','budget'].includes(event)?3:2);
 }
-console.log('PASS scroll host, every stitched row, fixed bars, undo, 5 outputs, single preview, stale requests, lock, policy, budgets and app changes');
+console.log('PASS scroll host, every stitched row, fixed bars, undo, 6 actions, single preview, stale requests, lock, policy, budgets and app changes');
 
 // A missing foreground identifier must not prevent explicit captures or
 // cause repeated lookups, accessibility calls, or captures while idle.

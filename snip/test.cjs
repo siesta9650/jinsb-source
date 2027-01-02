@@ -536,7 +536,7 @@ for(const renderer of ['absent','nil','silent','throw'])for(const png of ['nil',
     assert.deepEqual(s.writes[0].data.first,[900,2400]);assert.deepEqual(s.writes[0].data.last,[1178,2555]);
   }
 }
-for(const action of ['copy','share','ocr','save','both']){
+for(const action of ['copy','share','ocr','translate','save','both']){
   const s=simulate({renderer:'ok',ignoreCrop:true});s.begin();
   s.action(action+':100,20,50,45');noExport(s);
   assert(s.visible);assert.match(s.returns[0],/無法裁切/);
@@ -612,15 +612,17 @@ for(const photoResult of ['error','throw','pending']){
 for(const material of ['glass','blur']){
   const s=simulate({renderer:'ok',material});s.begin();
   assert.match(s.html,/data-tools="native"/);
-  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,10);
+  assert.equal(s.panels.length,2);assert.equal(s.buttons.length,11);
   assert(s.panels.every(p=>p.effect===material));
   assert.deepEqual(s.panels[0].frame,[75,60,243,54]);
   assert(s.panels[1].hidden);assert(s.animations.length>0);
   s.action('layout:0,0,393,852,75,60,243,54,10,532,370,64,0,0');
   assert.deepEqual(s.panels[1].frame,[10,532,370,64]);assert(!s.panels[1].hidden);
   for(const b of s.buttons)assert(b.frame[2]>=44&&b.frame[3]>=44);
-  for(const id of [1,2,3,5,6,7,8,9,10])s.buttons[id-1].tap();
-  assert.deepEqual(s.returns,['region','full','long','reset','share','ocr','copy','save','both'].map(id=>'window.tool("'+id+'")'));
+  for(const id of [1,2,3,5,6,7,8,9,10,11])s.buttons[id-1].tap();
+  assert.deepEqual(s.returns,['region','full','long','reset','share','ocr','translate','copy','save','both'].map(id=>'window.tool("'+id+'")'));
+  s.action('layout:0,0,393,852,75,60,243,54,37,532,318,64,0,0');
+  for(const b of s.buttons.slice(4))assert(b.frame[2]>=44 && b.frame[0]+b.frame[2]<=313);
   s.action('layout:0,0,393,852,0,0,0,0,0,0,0,0,0,0');
   assert(s.panels.every(p=>p.hidden));const count=s.animations.length;
   s.action('layout:0,0,393,852,75,60,243,54,20,532,326,64,1,1');

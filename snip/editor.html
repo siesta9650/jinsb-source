@@ -30,7 +30,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 button[aria-pressed=true]{color:white;background:#ffffff2e;box-shadow:inset 0 1px #ffffff35}
 #cancel{position:relative;width:44px;padding:0;margin-left:6px}
 #cancel:after{content:"";width:1px;height:20px;background:#fff4;position:absolute;left:-4px}
-#actions{width:min(370px,100vw - 20px);border-radius:26px}
+#actions{gap:0;border-radius:26px}
 #actions button{font-size:12px;line-height:15px;flex:1;flex-direction:column;gap:4px;padding:0;height:54px;border-radius:21px}
 #actions #both{flex:1.46;min-width:65px;background:#087bf3;color:white;box-shadow:inset 0 1px 0 #ffffff4d}
 #actions #both:active{background:#419bff}
@@ -85,7 +85,8 @@ textarea{display:block;width:100%;resize:none;border:none;border-radius:13px;out
 @media(max-width:359px){#tools button{font-size:13px;gap:3px}#palette{padding:4px}#options button{font-size:13px;padding:0 2px}}
 html:lang(en) #actions #both{flex:1.65;min-width:78px}
 html:lang(en) #actions button{font-size:11px}
-@media(max-width:339px){html:lang(en) #actions #both{min-width:65px;font-size:10px}}
+html:lang(en) #actions #translate{font-size:10px;letter-spacing:-.25px}
+#actions.tight #both,html:lang(en) #actions.tight #both{min-width:44px;white-space:normal;font-size:10px;line-height:11px;gap:2px}
 html:lang(en) #tools button{font-size:13px;gap:4px;padding:0 2px}
 html:lang(en) #tools button:nth-child(2){flex:1.2}
 html:lang(en) #tools button:last-child{flex:1.35}
@@ -137,6 +138,7 @@ html:not([data-long="yes"]) #modes button:not(#cancel){padding:0 10px;gap:5px}
 <button id="reset" title="重新框選" aria-label="重新框選"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>重選</button>
 <button id="share" title="分享"><svg viewBox="0 0 24 24"><path d="M6 10H4v11h16V10h-2M12 15V2m-5 5 5-5 5 5"/></svg>分享</button>
 <button id="ocr" title="辨識並複製文字" aria-label="OCR 辨識並複製文字"><svg viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M8 9h8M8 12h8M8 15h5"/></svg>OCR</button>
+<button id="translate" title="翻譯圖片中的文字"><svg viewBox="0 0 24 24"><path d="M2 5h13M8.5 2v3M12 5c-1 5-4 9-10 12M5 8c1.5 3.5 3.5 5.5 6 7m1 6 5-12 5 12m-8-4h6"/></svg>翻譯</button>
 <button id="copy" title="複製圖片"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V3H3v12h2"/></svg>複製</button>
 <button id="save" title="儲存到照片"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>儲存</button>
 <button id="both" title="儲存並複製"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M15 4V3H3v12h1m10-5v8m-3-3 3 3 3-3"/></svg>儲存並複製</button>
@@ -188,7 +190,7 @@ if(document.documentElement.lang==='en'){
   }
 }
 const $=s=>document.querySelector(s), stage=$('#stage'), output=$('output'), bar=$('#actions'), modes=$('#modes'), ocr=$('#ocr');
-const save=$('#save'), both=$('#both');
+const save=$('#save'), both=$('#both'), translation=$('#translate');
 const box=$('#box'), shade=$('#shade'), reset=$('#reset'), copy=$('#copy'), share=$('#share');
 let sel=null, previous=null, full=false, drag=null, busy=false, seq=0, message='';
 const isLong=document.documentElement.dataset.long==='yes';
@@ -246,12 +248,15 @@ function paint(){
   reset.hidden=full;
   $('#region').setAttribute('aria-pressed',String(!full));
   $('#full').setAttribute('aria-pressed',String(full));
-  bar.style.width=Math.min(safe.width,full?326:370)+'px';
-  for(const b of [share,reset,copy,ocr,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
+  // Keep the seven region actions at least 44 pt wide on a 320 pt phone.
+  const barWidth=full?Math.min(safe.width,350):Math.min(innerWidth,404,Math.max(318,safe.width));
+  bar.style.width=barWidth+'px';
+  bar.classList.toggle('tight',barWidth<(full?308:352));
+  for(const b of [share,reset,copy,ocr,translation,save,both,$('#full'),$('#region'),$('#long')])b.disabled=busy;
   const cx=el=>safe.left+(safe.width-el.offsetWidth)/2;
   place(modes,cx(modes),safe.top+6);
   if(!ok)return;
-  tools.style.width=Math.min(safe.width,wide?274:full?326:370)+'px';
+  tools.style.width=(wide?274:barWidth)+'px';
   if(marking)markup.fit(safe,wide);
   const r=stage.getBoundingClientRect();
   const x=sel.x*r.width/W,y=sel.y*r.height/H,w=sel.w*r.width/W,h=sel.h*r.height/H;
@@ -282,7 +287,7 @@ function paint(){
   if(oy<minY||oy+output.offsetHeight>by&&oy<by+groupH)oy=by+groupH+9+output.offsetHeight<=maxY&&!drag?
     by+groupH+9:clamp(top+14,minY,by-output.offsetHeight-9);
   place(output,ox,clamp(oy,minY,maxY-output.offsetHeight));
-  const bx=full?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth);
+  const bx=full||barWidth>safe.width?cx(bar):clamp(left+w-bar.offsetWidth,safe.left,safe.right-bar.offsetWidth);
   if(!wide)place(tools,bx,by);
   place(bar,bx,by+stack);
 }
@@ -353,10 +358,10 @@ $('#region').onclick=()=>{
   full=false;sel=previous;previous=null;message='';draw();
 };
 reset.onclick=()=>{if(busy||full)return;sel=null;message='';markup.reset();draw()};
-for(const b of [copy,share,ocr,save,both]) b.onclick=()=>{
+for(const b of [copy,share,ocr,translation,save,both]) b.onclick=()=>{
   if(busy||!sel||drag||markup.active())return;
   busy=true;
-  message=tr(({ocr:'正在辨識文字…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id]);
+  message=tr(({ocr:'正在辨識文字…',translate:'正在準備翻譯…',copy:'正在複製…',share:'正在開啟分享選單…',save:'正在儲存…',both:'正在儲存並複製…'})[b.id]);
   draw();
   markup.send(b.id,[sel.x,sel.y,sel.w,sel.h]);
 };

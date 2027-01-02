@@ -34,6 +34,7 @@ __SCROLL_APP__
 __SCROLL__
 __INK__
 __TEXT_INPUT__
+__TRANSLATION__
   // Scope edge priority to the full-screen editor. Toasts and the share sheet
   // keep their ordinary UIKit behavior.
   let EditorController = null;
@@ -44,6 +45,7 @@ __TEXT_INPUT__
         'prefersHomeIndicatorAutoHidden':['B16@0:8',()=>true],
         'snipTool:':['v24@0:8@16',toolPressed],
         'snipFinishText:':['v24@0:8@16',finishNativeText],
+        'snipCloseTranslation:':['v24@0:8@16',finishTranslation],
         'snipOpenPreview:':['v24@0:8@16',openPreview],
         'snipHidePreview:':['v24@0:8@16',hidePreview],
         'snipCloseMarkup:':['v24@0:8@16',closeMarkup],
@@ -58,6 +60,7 @@ __TEXT_INPUT__
     session = null;
     if (poll) { poll(); poll = null; }
     if (!s) return;
+    if (s.translation) closeTranslation(s);
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
@@ -458,7 +461,7 @@ __TEXT_INPUT__
         resume(s,overlay?'無法合併標註，請重試':'無法裁切，請重新框選');
         return;
       }
-      if (action === 'ocr') {
+      if (action === 'ocr' || action === 'translate') {
         let text;
         try { text = recognize(result.image); }
         catch (_) {
@@ -469,6 +472,7 @@ __TEXT_INPUT__
         if (!text) { resume(s,'找不到文字，請重新框選'); return; }
         after(0.05, () => {
           if (!stillEditing(s)) return;
+          if (action === 'translate') { presentTranslation(s,text); return; }
           try { cls('UIPasteboard').generalPasteboard().setString_(text); }
           catch (_) { resume(s,'無法複製文字'); return; }
           log('Snip · 已複製辨識文字');
@@ -516,6 +520,7 @@ __TEXT_INPUT__
         s.web.setFrame_(frame);
         fitImage(s);
       }
+      if (s.translation) { checkTranslation(s); return; }
       if (!s.ready && now() - s.started > 6000) { fail('框選介面載入逾時'); return; }
       const title = s.web.title();
       if (!title || title === s.last) return;
@@ -531,7 +536,7 @@ __TEXT_INPUT__
       }
       if (/^Snip:\d+:ink:/.test(title)) { acceptChunk(s,title); return; }
       s.chunks = null;
-      const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|save|both)(?::([\d.,-]+))?$/.exec(title);
+      const match = /^Snip:\d+:(cancel|layout|mosaic|copy|share|ocr|translate|save|both)(?::([\d.,-]+))?$/.exec(title);
       if (!match) return;
       const action = match[1];
       if (action === 'cancel') { dismiss(s); return; }
