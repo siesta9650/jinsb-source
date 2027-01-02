@@ -70,6 +70,7 @@ __TRANSLATION__
     s.preview=null;
     s.handoff=null;
     if (s.roll) {
+      restoreScrollOverlays(s.roll.pending);
       s.roll.pending=null;
       optional(s.roll.web,'stopLoading');
       s.roll.pages.length=0;
